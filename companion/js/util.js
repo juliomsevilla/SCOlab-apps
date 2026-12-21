@@ -178,7 +178,7 @@ export function tabla({ cols, filas, orden, onOrden, onFila, claseFila, vacioTxt
   });
   const head = cols.map((c) => h("th", {
     class: (c.num ? "num " : "") + (c.sec ? "sec " : "") + (c.key === orden.col ? "ord" : ""),
-    title: c.title, scope: "col",
+    scope: "col",
     "aria-sort": c.key === orden.col ? (orden.dir > 0 ? "ascending" : "descending") : "none",
   }, h("button", { type: "button", ...ayudaCabecera(c), onclick: (ev) => { if (ev.currentTarget._largo) { ev.currentTarget._largo = false; return; } onOrden({ col: c.key, dir: c.key === orden.col ? -orden.dir : (c.num ? -1 : 1) }); } }, c.label,
     c.key === orden.col ? h("span", { class: "flecha", "aria-hidden": "true", text: orden.dir > 0 ? "▲" : "▼" }) : null)));

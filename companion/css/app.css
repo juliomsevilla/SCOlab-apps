@@ -869,6 +869,7 @@ select, .buscar input, .nt-q { background: var(--panel); border: .5px solid var(
 .tabla td { border-bottom: .5px solid var(--borde); }
 .tabla tbody tr:nth-child(even) td { background: light-dark(rgb(0 0 0 / .018), rgb(255 255 255 / .02)); }
 .tabla tbody tr:hover td { background: var(--acento-soft); }
+.tabla tbody tr.sel td { background: var(--acento-soft); }
 
 /* --- tooltip y diálogos como materiales --- */
 #tip { background: var(--mat-hud); color: var(--texto); backdrop-filter: var(--desenfoque); -webkit-backdrop-filter: var(--desenfoque); border: .5px solid var(--borde); box-shadow: var(--sombra-2); border-radius: var(--r); }
