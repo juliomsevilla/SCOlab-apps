@@ -66,10 +66,38 @@ function tablaGenerica(id, cols, filas, titulo, sub, foco, nota) {
     tabla({ cols: cs, filas, orden, onOrden: (o) => { E.orden[id] = o; rer(); }, vacioTxt: "Sin datos" }), nota ? h("p", { class: "nota-kpi", text: nota }) : null);
 }
 
-function filasAsist(d, foco) {
-  return d.asistencias.filter((a) => !foco || a.equipo === foco).map((a) => ({ ...a }));
+const apellidoCorto = (n) => { const p = String(n).trim().split(/\s+/); return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(" ")}` : n; };
+const MAX_ASIST = 12; // jugadores que más asisten o anotan tras asistencia: la matriz sigue siendo legible
+
+/** Matriz de asistencias de un equipo: quien asiste en filas, quien anota en columnas, el color es el número de asistencias. */
+function panelAsist(d, foco) {
+  const equipos = [...new Set(d.asistencias.map((a) => a.equipo))].sort((a, b) => a.localeCompare(b, "es"));
+  if (!equipos.length) return vacioMsg("Sin asistencias registradas.");
+  const eq = foco && equipos.includes(foco) ? foco : equipos.includes(E.asistEq) ? E.asistEq : equipos[0];
+  const lista = d.asistencias.filter((a) => a.equipo === eq);
+  const dado = new Map(), recibido = new Map(), celda = new Map();
+  for (const a of lista) {
+    dado.set(a.de, (dado.get(a.de) || 0) + a.n); recibido.set(a.a, (recibido.get(a.a) || 0) + a.n); celda.set(a.de + "\u0001" + a.a, a.n);
+  }
+  const todos = [...new Set([...dado.keys(), ...recibido.keys()])].sort((x, y) => ((dado.get(y) || 0) + (recibido.get(y) || 0)) - ((dado.get(x) || 0) + (recibido.get(x) || 0)));
+  const jug = todos.slice(0, MAX_ASIST), max = Math.max(1, ...lista.filter((a) => jug.includes(a.de) && jug.includes(a.a)).map((a) => a.n));
+  const total = lista.reduce((t, a) => t + a.n, 0);
+  const col = (n) => (n ? { background: `color-mix(in srgb, var(--accent, #f4571d) ${Math.round(12 + (88 * n) / max)}%, transparent)`, color: n / max > 0.55 ? "#fff" : "inherit" } : {});
+  const matriz = h("div", { class: "tabla-wrap" }, h("table", { class: "tabla matriz-asist" },
+    h("thead", null, h("tr", null, h("th", { class: "esq", scope: "col", title: "Filas: quien asiste. Columnas: quien anota." }, "Asiste ↓ · Anota →"),
+      ...jug.map((j) => h("th", { class: "num vert", scope: "col", title: j }, h("span", { text: apellidoCorto(j) }))), h("th", { class: "num", scope: "col", text: "Total" }))),
+    h("tbody", null, jug.map((de) => h("tr", null, h("th", { class: "txt", scope: "row", title: de, text: apellidoCorto(de) }),
+      ...jug.map((a) => { const n = celda.get(de + "\u0001" + a) || 0; return h("td", { class: "num", style: col(n), title: n ? `${de} → ${a}: ${n}` : "", text: n || (de === a ? "·" : "") }); }),
+      h("td", { class: "num", text: dado.get(de) || 0, style: { fontWeight: 700 } }))),
+      h("tr", null, h("th", { class: "txt", scope: "row", text: "Recibidas" }), ...jug.map((a) => h("td", { class: "num", style: { fontWeight: 700 }, text: recibido.get(a) || 0 })), h("td", { class: "num", style: { fontWeight: 700 }, text: total })))));
+  const top = lista.slice().sort((x, y) => y.n - x.n).slice(0, 5);
+  const csv = { cols: [EQ, T("de", "Asiste"), T("a", "Anota"), T("n", "Asistencias", { num: true })], filas: lista.slice().sort((x, y) => y.n - x.n), orden: { col: "n", dir: -1 } };
+  return h("div", null, h("h3", { style: { display: "flex", alignItems: "baseline", gap: "8px", flexWrap: "wrap" } }, "Asistencias", h("span", { class: "sub", text: "quién asiste a quién" }), h("span", { style: { flex: 1 } }),
+    foco ? null : h("select", { "aria-label": "Equipo", onchange: (e) => { E.asistEq = e.target.value; E.rerender(); } }, equipos.map((q) => h("option", { value: q, selected: q === eq ? "" : null, text: q }))),
+    botonCSV({ ...csv, nombre: nombreArchivo("asistencias", eq, S.data.temporada) })),
+    matriz,
+    h("p", { class: "nota-kpi", text: `Las ${jug.length} personas que más asisten o anotan tras asistencia de ${eq} (${total} asistencias en total). Cuanto más intenso el color, más asistencias de esa pareja. Mejores parejas: ${top.map((a) => `${apellidoCorto(a.de)} → ${apellidoCorto(a.a)} (${a.n})`).join(", ") || "—"}.` }));
 }
-const colsAsist = () => [EQ, T("de", "Asiste", { title: "Quien da la asistencia" }), T("a", "Anota", { title: "Quien anota tras ella" }), T("n", "Asistencias", { num: true })];
 
 function filasRot(d, foco) {
   return d.rotacion.filter((r) => !foco || r.equipo === foco).map((r) => ({ ...r, medio: div(r.seg / 60, r.tramos), max_min: r.max / 60, final_min: r.final_seg / 60 }));
@@ -92,7 +120,7 @@ export function panelJugadaAJugada(foco, rerender) {
     cuartos: () => tablaGenerica("cuartos", colsCuartos(), filasCuartos(eq), "Por cuarto", "diferencia, posesiones y puntos por posesión de cada cuarto", foco, "Las prórrogas no se incluyen."),
     muertos: () => tablaGenerica("muertos", colsMuertos(), filasMuertos(eq), "Tiempos muertos", "qué pasa en los 2 minutos antes y después", foco, "Se compara la diferencia de puntos del equipo que pide el tiempo muerto. Lo normal es que lo pida cuando va perdiendo: un «antes» negativo y un «después» mejor indica que funciona."),
     final: () => tablaGenerica("final", colsFinal(), filasFinal(eq), "Final igualado", "últimos 5 minutos del cuarto cuarto, en partidos con 5 puntos o menos", foco, "Solo cuentan los partidos que llegan igualados a los últimos 5 minutos."),
-    asist: () => tablaGenerica("asist", colsAsist(), filasAsist(d, foco), "Asistencias", "quién asiste a quién", foco, "Una asistencia se une a la canasta anterior del mismo equipo. Ordena por «Asistencias» para ver las parejas que más se conectan."),
+    asist: () => panelAsist(d, foco),
     rot: () => tablaGenerica("rot", colsRot(), filasRot(d, foco), "Rotación y cierre", "cuánto tiempo seguido juega cada uno y quién cierra", foco, "Un tramo es el tiempo seguido en pista entre una entrada y una salida; el descanso entre cuartos no corta el tramo.") };
   return h("div", null, barra, por[E.sub]());
 }

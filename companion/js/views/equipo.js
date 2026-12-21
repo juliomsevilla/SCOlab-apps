@@ -67,6 +67,7 @@ export function vistaEquipo(root, f) {
       kpi("Máximo anotador", lider ? `${lider.jugador} (${lider.equipo})` : "—"), kpi("Puntos del máximo anotador", lider ? f0(lider.puntos) : "—")];
   }
   if (kpis) root.append(h("div", { class: "kpis" }, kpis));
+  let tarjetaResultados = null;
   if (foco) {
     const lista = partidosDeEquipo(foco);
     root.append(h("div", { class: "card" }, h("h2", { text: "Racha" }, h("span", { class: "sub", text: "pulsa un partido para filtrar" })),
@@ -84,15 +85,15 @@ export function vistaEquipo(root, f) {
           { key: "parc_r", label: "Parc. rival", val: (r) => 0, render: (r) => (r.parciales_visitante || []).join(" · "), csv: (r) => (r.parciales_visitante || []).join(" ") },
     ];
     const filasRes = lista.map((r) => ({ ...r, parciales_local: r.local ? r.parciales_local : r.parciales_visitante, parciales_visitante: r.local ? r.parciales_visitante : r.parciales_local }));
-    root.append(h("div", { class: "card" }, h("h2", { text: "Resultados" }, h("span", { class: "sub", text: `${lista.length} partidos` }),
+    tarjetaResultados = h("div", { class: "card" }, h("h2", { text: "Resultados" }, h("span", { class: "sub", text: `${lista.length} partidos` }),
       h("div", { class: "acciones" }, botonCSV({ cols: colsRes, filas: filasRes, orden: V.ordenRes, nombre: nombreArchivo("resultados", foco, S.data.temporada) }))),
       tabla({
         cols: colsRes, filas: filasRes,
         orden: V.ordenRes, onOrden: (o) => { V.ordenRes = o; rerender(); },
         onFila: (r) => ir({ f: { pa: r.partido_id === f.pa ? "" : r.partido_id } }), claseFila: (r) => (r.partido_id === f.pa ? "sel" : ""),
-      })));
+      }));
   }
-  root.append(panelClasificacion(f, foco, rerender));
+  root.append(panelClasificacion(f, foco, rerender, tarjetaResultados));
 }
 
 // Clasificación en pestañas: las columnas se reparten por temas para que ninguna tabla sea enorme.
@@ -135,9 +136,13 @@ function panelDispersion(foco, rerender) {
     h("p", { class: "nota-kpi", text: "OER = puntos anotados por posesión; DER = puntos recibidos por posesión (más a la izquierda = mejor defensa). Con DER en X y OER en Y, arriba a la izquierda están los mejores." }));
 }
 
-function panelClasificacion(f, foco, rerender) {
+function panelClasificacion(f, foco, rerender, resultados) {
   const D = S.data, card = h("div", { class: "card" });
-  card.append(tabsBar(TABS_CL, V.tabCl, (v) => { V.tabCl = v; rerender(); }));
+  // «Resultados» es la primera pestaña y la que se ve al elegir un equipo, hasta que el usuario elige otra
+  if (!foco && V.tabCl === "resultados") V.tabCl = "general";
+  if (foco && !V.elegida) V.tabCl = "resultados";
+  card.append(tabsBar(foco ? [["resultados", "Resultados"], ...TABS_CL] : TABS_CL, V.tabCl, (v) => { V.tabCl = v; V.elegida = true; rerender(); }));
+  if (V.tabCl === "resultados") return card.append(...(resultados?.children || [])), card;
   if (V.tabCl === "progresion") return card.append(...progresion(f, foco).children), card;
   if (V.tabCl === "pista") return card.append(panelEnPista(f, foco, rerender)), card;
   if (V.tabCl === "combi") return card.append(panelCombinaciones(foco, rerender)), card;

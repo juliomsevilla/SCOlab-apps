@@ -267,7 +267,17 @@ export function menu(etiqueta, opciones, { clase = "btn", titulo = "" } = {}) {
   return boton;
 }
 
+/** Ancestro que se desplaza (o la página): para conservar el desplazamiento cuando una vista se repinta entera. */
+export function contenedorDesplazable(el) {
+  for (let p = el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p; }
+  return document.scrollingElement;
+}
+/** Pestañas. Cambiar de pestaña repinta la vista; se conserva el desplazamiento para no saltar arriba. */
 export function tabsBar(opciones, actual, onCambio) {
   return h("div", { class: "tabs", role: "tablist" }, opciones.map(([v, l]) =>
-    h("button", { type: "button", role: "tab", "aria-selected": String(v === actual), onclick: () => onCambio(v) }, l)));
+    h("button", { type: "button", role: "tab", "aria-selected": String(v === actual), onclick: (e) => {
+      const c = contenedorDesplazable(e.currentTarget), top = c ? c.scrollTop : 0;
+      onCambio(v);
+      if (c) { c.scrollTop = top; requestAnimationFrame(() => { c.scrollTop = top; }); }
+    } }, l)));
 }

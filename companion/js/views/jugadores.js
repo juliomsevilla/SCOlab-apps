@@ -2,7 +2,7 @@
 import { dorsalesUsados } from "../dorsales.js";
 import { POSICIONES, posicionesDeVideo, clasificarTriples, CLASES_T3, MIN_T3 } from "../posiciones.js";
 import { mosaicoPosiciones } from "./posiciones-mosaico.js";
-import { h, f0, f1, f2, fpct, fsigno, tabla, vacioMsg, icono, dialogo, kpi, fechaCorta, tabsBar, conAyuda } from "../util.js";
+import { h, f0, f1, f2, fpct, fsigno, tabla, vacioMsg, icono, dialogo, kpi, fechaCorta, tabsBar, conAyuda, contenedorDesplazable } from "../util.js";
 import { S, ir, leerHash, jugadorKey, equipoEnFoco, nombreDeKey, equipoDeKey, partidosDeEquipo } from "../state.js";
 import { AYUDA } from "../ayuda.js";
 import { invoke, MODO } from "../api.js";
@@ -122,10 +122,6 @@ function buscador(rerender, norm, clave = "q") {
       if (cont) cont.scrollTop = top;
       const i = document.querySelector(".buscar input"); i.focus({ preventScroll: true }); i.setSelectionRange(pos, pos);
     } }));
-}
-function contenedorDesplazable(el) {
-  for (let p = el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p; }
-  return document.scrollingElement;
 }
 function pool(foco, norm) {
   let filas = S.data.jugadores.filter((j) => !foco || j.equipo === foco);

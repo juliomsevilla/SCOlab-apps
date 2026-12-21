@@ -1175,3 +1175,10 @@ button.qu-atajo { padding: 14px; height: auto; }
 .leyenda-gp { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 6px; font-size: 13px; }
 .leyenda-gp i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 ul.rachas { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+/* Matriz de asistencias */
+.matriz-asist th, .matriz-asist td { padding: 4px 6px; text-align: center; min-width: 34px; }
+.matriz-asist th.txt { text-align: left; white-space: nowrap; }
+.matriz-asist th.vert { height: 110px; vertical-align: bottom; padding: 6px 2px; }
+.matriz-asist th.vert span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; display: inline-block; }
+.matriz-asist th.esq { text-align: left; font-weight: 500; white-space: normal; min-width: 130px; }
