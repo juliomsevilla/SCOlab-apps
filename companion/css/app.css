@@ -69,6 +69,7 @@ select:hover, .buscar input:hover { border-color: color-mix(in srgb, var(--borde
 .btn.fantasma { background: none; border-color: transparent; color: var(--suave); }
 
 main { padding: clamp(10px, 1.4vw, 20px); width: 100%; outline: none; }
+main:focus-visible { outline: none; } /* el contenedor recibe el foco al hacer clic; el anillo es para controles */
 .titulo { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 16px; }
 .titulo h1 { font-size: clamp(20px, 2.4vw, 26px); letter-spacing: -.02em; }
 .titulo p { margin: 0; color: var(--suave); }

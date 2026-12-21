@@ -100,17 +100,20 @@ function pintar(root) {
     D.cargando ? h("p", { class: "vid-ayuda", text: "Consultando feb.es…" }) : null,
     barra,
     D.error ? h("p", { class: "dat-error", text: D.error }) : null,
-    r?.detalle ? h("div", { class: "dat-ok" }, h("b", { text: `${r.competicion} · ${r.temporada}` }),
+    r?.detalle ? h("div", { class: "dat-ok" }, h("b", { text: [r.competicion, r.temporada].filter(Boolean).join(" · ") }),
       h("p", { text: r.cancelado ? "Descarga cancelada: lo ya guardado se conserva." : `Listo: ${r.completos} de ${r.grupos} grupos completos${r.con_fallos ? `, ${r.con_fallos} con partidos pendientes o sin partidos jugados` : ""}.` }),
       r.detalle.filter((x) => x.error || x.fallos?.length).map((x) => h("p", { class: "dat-error", text: x.error ? `${x.grupo}: ${x.error}` : `${x.grupo}: ${x.fallos.length} partido(s) sin descargar; vuelve a pulsar el botón para reintentarlos.` })),
+      r.detalle.filter((x) => x.sin_enlace?.length).map((x) => h("p", { class: "dat-error", text: `${x.grupo}: la FEB muestra ${x.sin_enlace.length} resultado(s) sin página de estadísticas; no se pueden descargar.` })),
       h("a", { class: "btn primario", href: "#/equipo" }, "Ver los datos")) :
     r ? h("div", { class: "dat-ok" }, h("b", { text: `${r.competicion} · ${r.grupo} · ${r.temporada}` }),
       h("p", { text: r.cancelado ? "Descarga cancelada: lo ya guardado se conserva." : `Listo: ${r.nuevos} partido(s) nuevo(s) de ${r.partidos} (${r.equipos} equipos, ${r.tiros} tiros).` }),
       r.fallos.length ? h("p", { class: "dat-error", text: `${r.fallos.length} partido(s) no se pudieron descargar; vuelve a pulsar «Descargar» para reintentarlos.` }) : null,
+      r.sin_acta ? h("p", { class: "vid-ayuda", text: `${r.sin_acta} partido(s) sin estadísticas en la FEB (aplazados, suspendidos o sin acta): no es un fallo, se vuelven a mirar solos más adelante.` }) : null,
+      r.sin_enlace?.length ? h("p", { class: "dat-error", text: `La FEB muestra ${r.sin_enlace.length} resultado(s) sin página de estadísticas; no se pueden descargar.` }) : null,
       h("a", { class: "btn primario", href: `#/equipo?db=${encodeURIComponent(r.db)}` }, "Ver estos datos")) : null,
     D.log.length ? h("pre", { class: "dat-log", text: D.log.join("\n") }) : null);
 
-  const todo = async () => { for (const f of D.fuentes) { if (D.error) break; await descargar(root, { competicionId: f.competicion_id, slug: f.slug, temporada: f.temporada_valor, grupoValor: f.grupo_valor }); } };
+  const todo = () => descargar(root, { fuentes: D.fuentes.map((f) => ({ competicion_id: f.competicion_id, slug: f.slug, temporada: f.temporada_valor || null, grupo_valor: f.grupo_valor, grupo: (f.grupo || "").replace(/"/g, "") })) }, "actualizar_fuentes");
   const conPend = D.fuentes.filter((x) => x.pendientes > 0);
   const aviso = conPend.length ? h("div", { class: "dat-aviso", role: "alert" }, h("b", { text: "⚠ Faltan partidos por descargar: " }),
     `${conPend.reduce((a, x) => a + x.pendientes, 0)} en ${conPend.length} grupo(s). Pulsa «Actualizar» en los marcados con ⚠ (o «Actualizar todo»): solo se descargan los que faltan.`) : null;
@@ -120,8 +123,10 @@ function pintar(root) {
       h("tbody", null, S.grupos.map((g) => {
         const f = D.fuentes.find((x) => x.db === g.db);
         const pend = f?.pendientes > 0 ? f.pendientes : 0;
+        const sinActa = f?.sin_acta > 0 ? f.sin_acta : 0;
         return h("tr", null, h("td", { text: g.competicion }), h("td", { text: (g.grupo || "").replace(/"/g, "") }), h("td", { text: g.temporada }),
-          h("td", null, String(g.partidos ?? ""), pend ? h("span", { class: "dat-pend", title: `${pend} partido(s) de este grupo no se han podido descargar. Pulsa «Actualizar» para reintentarlo.`, text: ` ⚠ faltan ${pend}` }) : null),
+          h("td", null, String(g.partidos ?? ""), pend ? h("span", { class: "dat-pend", title: `${pend} partido(s) de este grupo no se han podido descargar. Pulsa «Actualizar» para reintentarlo.`, text: ` ⚠ faltan ${pend}` }) : null,
+            sinActa ? h("span", { class: "vid-ayuda", title: `${sinActa} partido(s) sin estadísticas en la FEB (aplazados, suspendidos o sin acta). No es un fallo: se vuelven a mirar solos.`, text: ` · ${sinActa} sin acta en la FEB` }) : null),
           h("td", { text: f ? (f.actualizado || "").slice(0, 16) : "" }),
           h("td", null, h("a", { class: "btn fantasma", href: `#/equipo?db=${encodeURIComponent(g.db)}` }, "Ver"),
             f ? h("button", { type: "button", class: pend ? "btn primario" : "btn", disabled: D.activo || !D.navegador || null, onclick: () => descargar(root, { competicionId: f.competicion_id, slug: f.slug, temporada: f.temporada_valor, grupoValor: f.grupo_valor }) }, "Actualizar")
@@ -142,7 +147,7 @@ function exportar(root) {
     try { msg.textContent = await invoke("exportar_paquete", { ruta, dbs: [..._sel], conImagenes: _conImg }); } catch (e) { msg.textContent = String(e); }
   };
   return h("div", { class: "card" }, h("h2", { text: "Llevar los datos al iPad" }),
-    h("p", { class: "vid-ayuda", text: "Genera un archivo con los datos que elijas. Pásalo al iPad por AirDrop o cable e impórtalo en la app instalada en el iPad (Ajustes → Datos). La app del iPad se instala una sola vez desde https://juliomsevilla.github.io/scolab/ (Safari → Compartir → Añadir a pantalla de inicio). La opción «.html» (app y datos en un solo archivo) es experimental." }),
+    h("p", { class: "vid-ayuda", text: "Genera un archivo con los datos que elijas. Pásalo al iPad por AirDrop o cable e impórtalo en la app instalada en el iPad (Ajustes → Datos). La app del iPad se instala una sola vez desde https://juliomsevilla.github.io/SCOlab-apps/ (Safari → Compartir → Añadir a pantalla de inicio). La opción «.html» (app y datos en un solo archivo) es experimental." }),
     h("div", { class: "con-lista" }, S.grupos.map((g) => h("label", { class: "ia-breve" }, h("input", { type: "checkbox", checked: _sel.has(g.db) || null, onchange: (e) => { e.target.checked ? _sel.add(g.db) : _sel.delete(g.db); } }), ` ${g.temporada} · ${g.competicion} ${String(g.grupo).replace(/"/g, "")}`))),
     h("label", { class: "ia-breve", title: "Las notas y las tácticas siempre viajan (solo lectura en el iPad). Las imágenes pueden hacer el archivo mucho más grande." }, h("input", { type: "checkbox", checked: _conImg || null, onchange: (e) => { _conImg = e.target.checked; } }), " Incluir también las imágenes de las notas (el archivo pesa más)"),
     h("div", { class: "vid-herr" }, h("button", { type: "button", class: "btn primario", onclick: hacer }, "Exportar datos para iPad…")), msg);

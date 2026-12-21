@@ -7,6 +7,8 @@ import { S, ir, leerHash, jugadorKey, equipoEnFoco, nombreDeKey, equipoDeKey, pa
 import { AYUDA } from "../ayuda.js";
 import { invoke, MODO } from "../api.js";
 import { mapaCancha } from "./tiros.js";
+import { C, puntosDeTiro } from "../court.js";
+import { perfilesDeTiro, perfilDe, MIN_TIROS_PERFIL } from "../perfil-tiro.js";
 import { scatter } from "../charts/scatter.js";
 import { radar } from "../charts/radar.js";
 import { botonCSV, nombreArchivo } from "../export.js";
@@ -17,7 +19,7 @@ import { olvidarPayloads, CTX_VACIO, tituloAuto } from "./vinculo.js";
 import { panelRelacionado } from "./relacionado.js";
 import { conImagenes, nombreJugador, nombreEquipo, foto, refJugador, botonImagen } from "../imagenes.js";
 
-const J = { orden: { col: "puntos", dir: -1 }, ordenIdx: { col: "indice_final", dir: -1 }, ordenPJ: { col: "fecha", dir: 1 }, ordenProm: { col: "puntos_prom", dir: -1 }, ordenBox: { col: "puntos", dir: -1 }, ordenTiro: { col: "ppt", dir: -1 }, ordenUso: { col: "uso_pct", dir: -1 }, ordenT3: { col: "t3_40", dir: -1 }, zoomT3: { d: null, foco: null }, radarA: "", radarB: "", q: "", tab: "temporada", zoom: { d: null, foco: null } };
+const J = { orden: { col: "puntos", dir: -1 }, ordenIdx: { col: "indice_final", dir: -1 }, ordenPJ: { col: "fecha", dir: 1 }, ordenProm: { col: "puntos_prom", dir: -1 }, ordenBox: { col: "puntos", dir: -1 }, ordenTiro: { col: "ppt", dir: -1 }, ordenPerfil: { col: "pt_dist", dir: 1 }, ordenUso: { col: "uso_pct", dir: -1 }, ordenT3: { col: "t3_40", dir: -1 }, zoomT3: { d: null, foco: null }, radarA: "", radarB: "", q: "", tab: "temporada", zoom: { d: null, foco: null } };
 const T = (key, label, extra = {}) => ({ key, label, title: AYUDA[key], ...extra });
 const idx100 = (r) => (r.muestra_insuficiente || r.indice_final == null ? null : r.indice_final * 100);
 const celdaIdx = (r) => (idx100(r) == null ? h("span", { class: "pill", title: "Menos de 30 tiros de campo: fuera del ranking", text: "—" })
@@ -57,6 +59,16 @@ const COLS_TIRO = [...IDENT, T("tiros_campo", "TC", { num: true, title: AYUDA.ti
   T("ts_pct", "TS%", { num: true, val: ts100, fmt: fpct }), T("ppt2", "PPT2", { num: true, fmt: f2 }), T("ppt3", "PPT3", { num: true, fmt: f2 }), T("ppt", "PPT", { num: true, fmt: f2 }), T("ppm", "Pts/min", { num: true, fmt: f2 })];
 const COLS_USO = [...IDENT, T("minutos_total", "Min", { num: true, fmt: f0 }), T("pos_usadas", "Pos", { num: true, fmt: f0 }), T("uso_pct", "Uso", { num: true, fmt: fpct }), T("pp_pos", "Pts/pos", { num: true, fmt: f2 }),
   T("abs_t2", "% T2 eq.", { num: true, fmt: fpct }), T("abs_t3", "% T3 eq.", { num: true, fmt: fpct }), T("abs_tc", "% TC eq.", { num: true, fmt: fpct }), T("rol", "Rol", { render: celdaRol })];
+const GEO_TIRO = { aro: { x: C.HX, y: C.HY }, esTriple: (t) => puntosDeTiro(t) === 3 };
+const COLS_PERFIL = [...IDENT, T("pt_tiros", "Tiros", { num: true }), T("pt_dist", "Dist. media (m)", { num: true, fmt: f1 }),
+  T("pt_t3", "% triples", { num: true, fmt: fpct }), T("pt_aro", "% en el aro", { num: true, fmt: fpct })];
+let cachePerfil = { tiros: null, mapa: null };
+/** Perfil de tiro de cada jugador del payload actual (se recalcula solo si cambian los tiros). */
+function perfiles() {
+  if (cachePerfil.tiros !== S.data.tiros) cachePerfil = { tiros: S.data.tiros, mapa: perfilesDeTiro(S.data.tiros, GEO_TIRO, (t) => jugadorKey(t.jugador, t.equipo)) };
+  return cachePerfil.mapa;
+}
+const conPerfil = (j) => { const p = perfiles().get(jugadorKey(j.jugador, j.equipo)); return { ...j, pt_tiros: p?.tiros ?? 0, pt_dist: p?.dist ?? null, pt_t3: p?.pct_t3 ?? null, pt_aro: p?.pct_aro ?? null }; };
 const fr = (a, i) => `${a}/${i}`;
 const COLS_BOX = [
   T("jugador", "Jugador", { render: nombreJugador }), T("equipo", "Equipo", { render: (r) => nombreEquipo(r.equipo, r) }), T("minutos", "Min", { num: true }), T("puntos", "Pts", { num: true }), T("reb_tot", "Reb", { num: true }),
@@ -74,8 +86,9 @@ export function vistaJugadores(root, f) {
   const foco = equipoEnFoco(f), rerender = () => vistaJugadores(root, f);
   const norm = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   root.replaceChildren(h("div", { class: "titulo" }, h("h1", { text: "Jugadores" }), h("p", { text: foco || "Todos los equipos del grupo" })));
-  root.append(h("div", { class: "card" }, tabsBar([["temporada", "Totales"], ["promedios", "Por partido"], ["tiro", "Tiro"], ["uso", "Posesión y reparto"], ["dispersion", "Uso vs eficiencia"], ["triples", "Triples"], ["posiciones", "Posiciones"], ["radar", "Radar"], ["indice", "Índice de Versatilidad"], ["info", "Qué significa"]], J.tab, (v) => { J.tab = v; rerender(); }),
-    J.tab === "info" ? explicacion() : J.tab === "indice" ? panelIndice(f, foco, rerender) : J.tab === "tiro" ? panelTabla("tiro", COLS_TIRO, "ordenTiro", "Tiro y eficiencia", "puntos por tiro y porcentajes", f, foco, rerender, norm)
+  root.append(h("div", { class: "card" }, tabsBar([["temporada", "Totales"], ["promedios", "Por partido"], ["tiro", "Tiro"], ["perfil", "Perfil de tiro"], ["uso", "Posesión y reparto"], ["dispersion", "Uso vs eficiencia"], ["triples", "Triples"], ["posiciones", "Posiciones"], ["radar", "Radar"], ["indice", "Índice de Versatilidad"], ["info", "Qué significa"]], J.tab, (v) => { J.tab = v; rerender(); }),
+    J.tab === "info" ? explicacion() : J.tab === "indice" ? panelIndice(f, foco, rerender) : J.tab === "perfil" ? panelPerfil(f, foco, rerender, norm)
+      : J.tab === "tiro" ? panelTabla("tiro", COLS_TIRO, "ordenTiro", "Tiro y eficiencia", "puntos por tiro y porcentajes", f, foco, rerender, norm)
       : J.tab === "promedios" && !f.ju && !f.pa ? panelTabla("promedios", COLS_PROM, "ordenProm", "Medias por partido", "totales divididos entre los partidos jugados", f, foco, rerender, norm)
       : J.tab === "uso" ? panelTabla("uso", COLS_USO, "ordenUso", "Posesión y reparto de tiros", "uso de posesión, eficiencia y peso en los tiros del equipo", f, foco, rerender, norm)
       : J.tab === "dispersion" ? panelDispersion(f, foco, rerender) : J.tab === "triples" ? panelTriples(f, foco, rerender, norm) : J.tab === "posiciones" ? panelPosiciones(foco, rerender) : J.tab === "radar" ? panelRadar(f, foco, rerender) : panelStats(f, foco, rerender, norm)));
@@ -104,6 +117,14 @@ function panelIndice(f, foco, rerender) {
     h("div", { class: "acciones" }, botonCSV({ cols, filas, orden: J.ordenIdx, nombre: nombreArchivo("indice_versatilidad", foco, S.data.temporada) }))),
     tabla({ cols: foco ? COLS_IDX.filter((c) => c.key !== "equipo") : COLS_IDX, filas, orden: J.ordenIdx, onOrden: (o) => { J.ordenIdx = o; rerender(); }, onFila: (r) => ir({ f: { ju: jugadorKey(r.jugador, r.equipo) } }), claseFila: selClase(f) }),
     nota(filas.filter((x) => x.muestra_insuficiente).length));
+}
+
+function panelPerfil(f, foco, rerender, norm) {
+  const filas = pool(foco, norm).map(conPerfil), cols = foco ? COLS_PERFIL.filter((c) => c.key !== "equipo") : COLS_PERFIL;
+  return h("div", null, h("h2", null, "Perfil de tiro", h("span", { class: "sub", text: "desde dónde tira cada jugador" }), h("span", { style: { flex: 1 } }), buscador(rerender, norm),
+    botonCSV({ cols, filas, orden: J.ordenPerfil, nombre: nombreArchivo("perfil_tiro", foco, S.data.temporada) })),
+    tabla({ cols, filas, orden: J.ordenPerfil, onOrden: (o) => { J.ordenPerfil = o; rerender(); }, onFila: (r) => ir({ f: { ju: jugadorKey(r.jugador, r.equipo) } }), claseFila: selClase(f), vacioTxt: "Ningún jugador coincide" }),
+    h("p", { class: "nota-kpi", text: `Con menos de ${MIN_TIROS_PERFIL} tiros de campo en la temporada no se calcula el perfil («—»).` }));
 }
 
 function panelTabla(id, colsTodas, claveOrden, titulo, sub, f, foco, rerender, norm) {
@@ -269,6 +290,7 @@ export function fichaJugador(j, alCerrar, inicial = "resumen", { propio = null }
   const tiros = (D?.tiros || []).filter(suyo), key = jugadorKey(j.jugador, j.equipo);
   const log = (D?.partidosJugador || []).filter(suyo).map((r) => ({ ...r, p: porId.get(r.partido_id) })).sort((a, b) => (a.p?.fecha || "").localeCompare(b.p?.fecha || ""));
   const sinPartidos = propio && !log.length;
+  const perfilTiro = perfilDe(tiros, GEO_TIRO);
   const editable = EDITABLE() && j.jugador_id;
   const ref = refJugador(j.jugador, j.equipo, j.jugador_id);
   const cabecera = h("div", { class: "ficha-cab" });
@@ -282,6 +304,7 @@ export function fichaJugador(j, alCerrar, inicial = "resumen", { propio = null }
     resumen: () => sinPartidos ? vacioMsg("Sin partidos todavía", "Aquí saldrán sus estadísticas cuando registres un partido en Directo y lo importes.") : h("div", { class: "kpis" }, kpi("Partidos", j.partidos), kpi("Puntos/PJ", f1(j.puntos_prom)), kpi("Rebotes/PJ", f1(j.reb_tot_prom)), kpi("Asistencias/PJ", f1(j.asistencias_prom)), kpi("TC%", fpct(j.tc_pct)),
       kpi("Valoración/PJ", f1(j.valoracion_prom)), kpi("Índice de Versatilidad", idx100(j) == null ? "—" : f1(idx100(j)), { nota: AYUDA.indice_final }), kpi("TS%", fpct(ts100(j)), { nota: AYUDA.ts_pct }), kpi("Uso (USG%)", fpct(j.uso_pct), { nota: AYUDA.uso_pct })),
     tiro: () => sinPartidos ? vacioMsg("Sin partidos todavía") : h("div", { class: "ficha-tiro" },
+      perfilTiro ? h("div", { class: "kpis" }, kpi("Distancia media", f1(perfilTiro.dist) + " m", { nota: AYUDA.pt_dist }), kpi("% de triples", fpct(perfilTiro.pct_t3), { nota: AYUDA.pt_t3 }), kpi("% en el aro", fpct(perfilTiro.pct_aro), { nota: AYUDA.pt_aro })) : null,
       h("div", { class: "grid dos" },
         h("div", null, tiros.length ? mapaCancha({ tiros, modo: "zonas", tamano: "mini" }).el : vacioMsg("Sin tiros registrados")),
         h("div", null, tirosEnNumeros(j), propio ? null : h("button", { type: "button", class: "btn", onclick: () => { d.close(); ir({ view: "tiros", f: { ju: key } }); } }, "Ver su mapa de tiros completo"))),
@@ -411,6 +434,9 @@ function explicacion() {
     ...parte("Un partido o un jugador filtrado", "En el acta y en la lista partido a partido, T2, T3 y TL son anotados/intentados, TS% y Uso se calculan solo con ese partido y +/- es la diferencia de puntos del equipo con el jugador en pista."),
     ...parte("Tiro", "",
       li("TC", "tiros de campo intentados."), li("PPT2 / PPT3 / PPT", "puntos por tiro de 2, por triple y por tiro de campo: permiten comparar tiros de distinto valor."), li("Pts/min", AYUDA.ppm)),
+    ...parte("Perfil de tiro", "Tres cifras con los tiros de campo de la temporada que dicen desde dónde tira un jugador, sin interpretar un mapa. Es muy estable de una temporada a la siguiente, así que describe cómo juega más que cómo le salen los tiros. No dice si es bueno: para eso están el acierto y el índice.",
+      li("Dist. media (m)", AYUDA.pt_dist), li("% triples", AYUDA.pt_t3), li("% en el aro", AYUDA.pt_aro),
+      li("Cómo leerlo", `la mitad de los jugadores está en torno a 4,6 m y el 39 % de triples. Un interior baja de 3 m, con menos del 10 % de triples y más de la mitad de sus tiros en el aro; un tirador pasa de 5,5 m y de la mitad de triples. Con menos de ${MIN_TIROS_PERFIL} tiros de campo no se calcula («—»).`)),
     ...parte("Posesión y reparto", "",
       li("Pos", AYUDA.pos_usadas), li("Uso", AYUDA.uso_pct), li("Pts/pos", AYUDA.pp_pos), li("% T2 / T3 / TC eq.", "parte de los tiros de su equipo que lanza él (sin ajustar por minutos)."),
       li("Rol", "solo con 30 o más tiros de campo en la temporada."), li("Referente", "uso del 20 % o más y más puntos por posesión que la media del grupo."),
