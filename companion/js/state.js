@@ -35,7 +35,8 @@ function subconjuntoDeGrupo(D, gr) {
   const ids = new Set(D.partidos.filter((p) => eqs.has(p.equipo_local)).map((p) => p.partido_id));
   return { ...D, grupo: gr, ambito_grupo: true, equipos: D.equipos.filter((e) => eqs.has(e)), clasificacion: D.clasificacion.filter((c) => eqs.has(c.equipo)),
     partidos: D.partidos.filter((p) => ids.has(p.partido_id)), jugadores: D.jugadores.filter((j) => eqs.has(j.equipo)),
-    partidosJugador: D.partidosJugador.filter((r) => ids.has(r.partido_id)), tiros: D.tiros.filter((t) => ids.has(t.partido_id)) };
+    partidosJugador: D.partidosJugador.filter((r) => ids.has(r.partido_id)), tiros: D.tiros.filter((t) => ids.has(t.partido_id)),
+    alineaciones: (D.alineaciones || []).filter((a) => eqs.has(a.equipo)) };
 }
 let grAplicado = "";
 /** Fija lo que ven las vistas: la categoría entera o solo un grupo suyo. Debe llamarse tras cargar y antes de normalizar/pintar. */

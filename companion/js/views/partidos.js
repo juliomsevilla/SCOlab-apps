@@ -1,7 +1,9 @@
 // Vista "Partidos": calendario por días y boxscore de cada partido.
-import { h, f0, tabla, vacioMsg, dialogo, fechaCorta, fpct, icono } from "../util.js";
+import { h, f0, tabla, vacioMsg, dialogo, fechaCorta, fpct, icono, tabsBar } from "../util.js";
 import { S, ir, equipoEnFoco } from "../state.js";
-import { conVideo, invoke } from "../api.js";
+import { conVideo, invoke, MODO } from "../api.js";
+import { cargarJugadas, panelMarcador, panelPista } from "./partido-grafico.js";
+import { panelAnalisisPartido } from "./jugada-a-jugada.js";
 import { AYUDA } from "../ayuda.js";
 import { nombreEquipo, nombreJugador } from "../imagenes.js";
 
@@ -52,9 +54,21 @@ const COLS = [
 ];
 
 function boxscore(p) {
-  const bloque = (eq, pts) => h("div", null, h("h2", { style: { fontSize: "15px", marginBottom: "8px" } }, nombreEquipo(eq), ` · ${pts}`),
+  const bloque = (eq, pts) => h("div", null, h("h2", { style: { fontSize: "15px", marginBottom: "8px", display: "flex", alignItems: "center", gap: "8px" } }, nombreEquipo(eq), h("span", { text: `· ${pts}` })),
     tabla({ cols: COLS, filas: S.data.partidosJugador.filter((r) => r.partido_id === p.partido_id && r.equipo === eq), orden: { col: "puntos", dir: -1 }, onOrden: () => {}, claseFila: (r) => (r.faltas_cometidas >= 5 ? "fila-excl" : ""), vacioTxt: "Sin boxscore" }));
   const cuerpo = h("div", { style: { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "20px" } }, bloque(p.equipo_local, p.pts_local), bloque(p.equipo_visitante, p.pts_visitante),
     h("div", null, h("button", { type: "button", class: "btn primario", onclick: () => { document.getElementById("dlg").close(); ir({ view: "tiros", f: { pa: p.partido_id } }); } }, "Ver mapa de tiros de este partido")));
-  dialogo(`${p.equipo_local} – ${p.equipo_visitante}`, cuerpo, fechaCorta(p.fecha));
+  const ancho = (d) => { d.classList.add("dlg-ancho"); d.addEventListener("close", () => d.classList.remove("dlg-ancho"), { once: true }); };
+  if (MODO !== "nativo") { ancho(dialogo(`${p.equipo_local} – ${p.equipo_visitante}`, cuerpo, fechaCorta(p.fecha))); return; }
+  // el jugada a jugada solo existe en la app del Mac: las otras dos pestañas lo piden al abrirlas
+  let tab = "box"; const caja = h("div");
+  const pintar = () => {
+    caja.replaceChildren(tabsBar([["box", "Boxscore"], ["marcador", "Marcador"], ["pista", "En pista"], ["analisis", "Análisis"]], tab, (v) => { tab = v; pintar(); }));
+    if (tab === "box") { caja.append(cuerpo); return; }
+    if (tab === "analisis") { caja.append(panelAnalisisPartido(p, pintar)); return; }
+    const hueco = h("div", null, vacioMsg("Cargando jugada a jugada…")); caja.append(hueco);
+    cargarJugadas(p).then((ev) => hueco.replaceChildren(tab === "marcador" ? panelMarcador(p, ev) : panelPista(p, ev))).catch((e) => hueco.replaceChildren(vacioMsg(String(e))));
+  };
+  pintar();
+  ancho(dialogo(`${p.equipo_local} – ${p.equipo_visitante}`, caja, fechaCorta(p.fecha)));
 }

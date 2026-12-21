@@ -3,6 +3,9 @@
 import { f1, f2, fpct, fsigno } from "./util.js";
 
 const FTL = 0.44;
+const N3 = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const f3 = (v) => (v == null || Number.isNaN(v) ? "—" : N3.format(v));
+const SEP = "\x01"; // mismo separador que state.js::jugadorKey (jugador\x01equipo)
 /** Con menos minutos que estos el uso de un partido es ruido (8:31 daba 61,8 %). */
 const MIN_USO_PARTIDO = 10;
 const div = (a, b) => (b > 0 ? a / b : null);
@@ -21,16 +24,18 @@ const M = (key, label, fmt, mejor, ayuda) => ({ key, label, fmt, mejor, ayuda })
 const pp = (key, label, mejor, ayuda) => M(key, label, f1, mejor, `${ayuda} (media por partido)`);
 export const GRUPOS_METRICAS = [
   ["general", "General", [M("pct_v", "% Victorias", fpct, 1, "Porcentaje de partidos ganados"), pp("pts", "Puntos", 1, "Puntos anotados"), pp("pts_riv", "Puntos encajados", -1, "Puntos recibidos"), M("dif", "Diferencia/PJ", fsigno, 1, "Puntos a favor menos en contra, por partido"), pp("val", "Valoración", 1, "Valoración FEB del equipo")]],
-  ["ataque", "Ataque y defensa", [pp("pos", "Pos/PJ", 0, "Posesiones propias: tiros de campo + 0,44 × tiros libres + pérdidas − rebotes ofensivos"), M("oer", "Ataque", f1, 1, "Puntos anotados por cada 100 posesiones propias"), M("der", "Defensa", f1, -1, "Puntos recibidos por cada 100 posesiones del rival. Más bajo = mejor"), M("neto", "Neto", fsigno, 1, "Ataque menos Defensa, en puntos por 100 posesiones")]],
+  ["ataque", "Ataque y defensa", [M("ritmo", "Ritmo", f1, 0, "Pace: posesiones por partido, media de las del equipo y las de su rival en cada partido (tiros de campo + 0,44 × tiros libres + pérdidas − rebotes ofensivos)"), pp("pos", "Pos/PJ", 0, "Posesiones propias: tiros de campo + 0,44 × tiros libres + pérdidas − rebotes ofensivos"), M("oer", "Ataque", f1, 1, "Puntos anotados por cada 100 posesiones propias"), M("der", "Defensa", f1, -1, "Puntos recibidos por cada 100 posesiones del rival. Más bajo = mejor"), M("neto", "Neto", fsigno, 1, "Ataque menos Defensa, en puntos por 100 posesiones")]],
   ["tiro", "Tiro", [pp("t2a", "T2 anotados", 1, "Tiros de 2 anotados"), pp("t2i", "T2 intentados", 0, "Tiros de 2 intentados"), M("t2p", "T2%", fpct, 1, "Acierto en tiros de 2"),
     pp("t3a", "T3 anotados", 1, "Triples anotados"), pp("t3i", "T3 intentados", 0, "Triples intentados"), M("t3p", "T3%", fpct, 1, "Acierto en triples"),
     pp("tla", "TL anotados", 1, "Tiros libres anotados"), pp("tli", "TL intentados", 1, "Tiros libres intentados"), M("tlp", "TL%", fpct, 1, "Acierto en tiros libres"),
     M("tcp", "TC%", fpct, 1, "Acierto en tiros de campo"), M("efg", "eFG%", fpct, 1, "Acierto efectivo: (canastas + 0,5 × triples) / tiros de campo"), M("ts", "TS%", fpct, 1, "True shooting: puntos / (2 × (tiros de campo + 0,44 × tiros libres))"),
-    M("ppt2", "PPT2", f2, 1, "Puntos por tiro de 2"), M("ppt3", "PPT3", f2, 1, "Puntos por triple"), M("pct_t3", "% T3", fpct, 0, "Porcentaje de los tiros de campo que son triples")]],
+    M("ppt2", "PPT2", f2, 1, "Puntos por tiro de 2"), M("ppt3", "PPT3", f2, 1, "Puntos por triple"), M("pct_t3", "% T3", fpct, 0, "Porcentaje de los tiros de campo que son triples"), M("fta_rate", "FTA Rate", f3, 1, "Tiros libres intentados por cada tiro de campo intentado: mide cuánto fuerza faltas el ataque")]],
   ["rebote", "Rebote", [pp("reb", "Rebotes", 1, "Rebotes totales"), pp("reb_of", "Reb. ofensivos", 1, "Rebotes en ataque"), pp("reb_def", "Reb. defensivos", 1, "Rebotes en defensa"), M("orb_pct", "% Reb. of.", fpct, 1, "Rebotes ofensivos capturados de los disponibles"), M("drb_pct", "% Reb. def.", fpct, 1, "Rebotes defensivos capturados de los disponibles"), pp("reb_riv", "Rebotes del rival", -1, "Rebotes que captura el rival")]],
   ["balon", "Balón y defensa", [pp("ast", "Asistencias", 1, "Pases que acaban en canasta"), pp("per", "Pérdidas", -1, "Balones perdidos"), pp("rec", "Recuperaciones", 1, "Balones robados"), M("ast_per", "Ast/Pérdida", f2, 1, "Asistencias por cada pérdida"), M("per_pct", "% Pérdidas", fpct, -1, "Porcentaje de posesiones usadas que acaban en pérdida"),
     pp("tap", "Tapones", 1, "Tapones puestos"), pp("fal", "Faltas cometidas", -1, "Faltas personales cometidas"), pp("fal_r", "Faltas recibidas", 1, "Faltas recibidas")]],
-  ["rival", "Lo que concede", [M("riv_t2p", "T2% rival", fpct, -1, "Acierto del rival en tiros de 2"), M("riv_t3p", "T3% rival", fpct, -1, "Acierto del rival en triples"), M("riv_ts", "TS% rival", fpct, -1, "True shooting del rival"), pp("riv_ast", "Asistencias rival", -1, "Asistencias del rival"), pp("riv_per", "Pérdidas rival", 1, "Pérdidas que provoca la defensa"), pp("riv_reb_of", "Reb. of. rival", -1, "Rebotes ofensivos que concede")]],
+  ["rival", "Lo que concede", [M("riv_t2p", "T2% rival", fpct, -1, "Acierto del rival en tiros de 2"), M("riv_t3p", "T3% rival", fpct, -1, "Acierto del rival en triples"), M("riv_ts", "TS% rival", fpct, -1, "True shooting del rival"), pp("riv_ast", "Asistencias rival", -1, "Asistencias del rival"), pp("riv_per", "Pérdidas rival", 1, "Pérdidas que provoca la defensa"), pp("riv_reb_of", "Reb. of. rival", -1, "Rebotes ofensivos que concede"),
+    M("riv_efg", "eFG% rival", fpct, -1, "Acierto efectivo del rival: (canastas + 0,5 × triples) / tiros de campo"), M("riv_ppt2", "PPT2 rival", f2, -1, "Puntos por tiro de 2 que concede"), M("riv_ppt3", "PPT3 rival", f2, -1, "Puntos por triple que concede"),
+    M("riv_per_pct", "% Pérdidas rival", fpct, 1, "Porcentaje de las posesiones del rival que acaban en pérdida: las que provoca la defensa. Más alto = mejor"), M("riv_fta_rate", "FTA Rate rival", f3, -1, "Tiros libres que concede por cada tiro de campo del rival. Más bajo = mejor")]],
 ];
 export const METRICAS = GRUPOS_METRICAS.flatMap(([, , m]) => m);
 export const metrica = (k) => METRICAS.find((m) => m.key === k);
@@ -68,14 +73,16 @@ export function metricasEquipos(D) {
     const s = g.s, n = g.pj, a = g.mio, r = g.riv, k = g.n, med = (v) => v / n, medR = (v) => div(v, k);
     const x100 = (v) => (v == null ? null : 100 * v), oer = k ? x100(div(g.pfN, posesiones(a))) : null, der = k ? x100(div(g.pcN, posesiones(r))) : null;
     out.set(eq, { pj: n, pct_v: pct(g.pg, n), pts: g.pf / n, pts_riv: g.pc / n, dif: (g.pf - g.pc) / n, val: med(s.valoracion),
-      pos: med(posesiones(s)), oer, der, neto: oer != null && der != null ? oer - der : null,
+      pos: med(posesiones(s)), ritmo: k ? (posesiones(a) + posesiones(r)) / (2 * k) : null, oer, der, neto: oer != null && der != null ? oer - der : null,
       t2a: med(s.t2_aciertos), t2i: med(s.t2_intentos), t2p: pct(s.t2_aciertos, s.t2_intentos), t3a: med(s.t3_aciertos), t3i: med(s.t3_intentos), t3p: pct(s.t3_aciertos, s.t3_intentos),
       tla: med(s.tl_aciertos), tli: med(s.tl_intentos), tlp: pct(s.tl_aciertos, s.tl_intentos), tcp: pct(s.tc_aciertos, s.tc_intentos),
       efg: pct(s.tc_aciertos + 0.5 * s.t3_aciertos, s.tc_intentos), ts: pct(2 * s.t2_aciertos + 3 * s.t3_aciertos + s.tl_aciertos, 2 * (s.tc_intentos + FTL * s.tl_intentos)),
-      ppt2: div(2 * s.t2_aciertos, s.t2_intentos), ppt3: div(3 * s.t3_aciertos, s.t3_intentos), pct_t3: pct(s.t3_intentos, s.tc_intentos),
+      ppt2: div(2 * s.t2_aciertos, s.t2_intentos), ppt3: div(3 * s.t3_aciertos, s.t3_intentos), pct_t3: pct(s.t3_intentos, s.tc_intentos), fta_rate: div(s.tl_intentos, s.tc_intentos),
       reb: med(s.reb_tot), reb_of: med(s.reb_of), reb_def: med(s.reb_def), orb_pct: pct(a.reb_of, a.reb_of + r.reb_def), drb_pct: pct(a.reb_def, a.reb_def + r.reb_of), reb_riv: medR(r.reb_tot),
       ast: med(s.asistencias), per: med(s.perdidas), rec: med(s.recuperaciones), ast_per: div(s.asistencias, s.perdidas), per_pct: pct(s.perdidas, usadas(s)), tap: med(s.tapones_favor), fal: med(s.faltas_cometidas), fal_r: med(s.faltas_recibidas),
-      riv_t2p: pct(r.t2_aciertos, r.t2_intentos), riv_t3p: pct(r.t3_aciertos, r.t3_intentos), riv_ts: pct(g.pcN, 2 * (r.tc_intentos + FTL * r.tl_intentos)), riv_ast: medR(r.asistencias), riv_per: medR(r.perdidas), riv_reb_of: medR(r.reb_of) });
+      riv_t2p: pct(r.t2_aciertos, r.t2_intentos), riv_t3p: pct(r.t3_aciertos, r.t3_intentos), riv_ts: pct(g.pcN, 2 * (r.tc_intentos + FTL * r.tl_intentos)), riv_ast: medR(r.asistencias), riv_per: medR(r.perdidas), riv_reb_of: medR(r.reb_of),
+      riv_efg: pct(r.tc_aciertos + 0.5 * r.t3_aciertos, r.tc_intentos), riv_ppt2: div(2 * r.t2_aciertos, r.t2_intentos), riv_ppt3: div(3 * r.t3_aciertos, r.t3_intentos),
+      riv_per_pct: pct(r.perdidas, usadas(r)), riv_fta_rate: div(r.tl_intentos, r.tc_intentos) });
   }
   c.equipos = out;
   return out;
@@ -93,4 +100,37 @@ export function avanzadasFila(D, f) {
   const pu = (f.tc_intentos || 0) + FTL * (f.tl_intentos || 0) + (f.perdidas || 0);
   return { ts_partido: tsDe({ puntos: f.puntos || 0, tc_intentos: f.tc_intentos || 0, tl_intentos: f.tl_intentos || 0 }),
     uso_partido: t && min >= MIN_USO_PARTIDO ? pct(pu * (t.min / 5), min * usadas(t)) : null };
+}
+
+/**
+ * Net Rating de cada jugador con él en pista y en el banquillo, ESTIMADO. La FEB no publica cambios ni quintetos, así que no se pueden
+ * contar las posesiones reales de cada jugador en pista; lo que sí hay por partido son sus minutos y su +/- (la diferencia de puntos del
+ * equipo mientras estuvo). Posesiones en pista ≈ minutos jugados / minutos del partido × posesiones del partido (media de las dos
+ * actas). Net = 100 × (+/-) / posesiones en pista. El +/- es exacto; lo estimado son las posesiones, que se reparten por minutos.
+ * No se puede separar ataque y defensa (el +/- solo da la diferencia). «Sin él» = lo que hizo el equipo cuando no estaba.
+ * Devuelve Map(jugador\x01equipo → {pj, min, poss, pm, net, poss_off, net_off, on_off}).
+ */
+const cachePista = new WeakMap();
+export function netEnPista(D) {
+  let c = cachePista.get(D); if (c) return c;
+  const base = porPartido(D), partidos = new Map(D.partidos.map((p) => [p.partido_id, p]));
+  const ag = new Map();
+  for (const r of D.partidosJugador) {
+    const min = minDe(r.minutos), p = partidos.get(r.partido_id), m = base.pj.get(r.partido_id), x = m?.get(r.equipo);
+    if (!(min > 0) || !p || !x || !(x.min > 0) || p.pts_local == null || p.pts_visitante == null) continue;
+    const local = r.equipo === p.equipo_local, riv = m.get(local ? p.equipo_visitante : p.equipo_local);
+    const difEq = local ? p.pts_local - p.pts_visitante : p.pts_visitante - p.pts_local;
+    const posJuego = riv ? (posesiones(x) + posesiones(riv)) / 2 : posesiones(x), f = min / (x.min / 5);
+    const k = r.jugador + SEP + r.equipo;
+    let g = ag.get(k); if (!g) ag.set(k, (g = { pj: 0, min: 0, poss: 0, pm: 0, poss_off: 0, dif_off: 0 }));
+    const on = Math.min(f, 1) * posJuego, pm = r.mas_menos || 0;
+    g.pj++; g.min += min; g.poss += on; g.pm += pm; g.poss_off += Math.max(posJuego - on, 0); g.dif_off += difEq - pm;
+  }
+  const out = new Map();
+  for (const [k, g] of ag) {
+    const net = g.poss > 0 ? (100 * g.pm) / g.poss : null, netOff = g.poss_off >= 1 ? (100 * g.dif_off) / g.poss_off : null;
+    out.set(k, { pj: g.pj, min: g.min, poss: g.poss, pm: g.pm, net, poss_off: g.poss_off, net_off: netOff, on_off: net != null && netOff != null ? net - netOff : null });
+  }
+  cachePista.set(D, out);
+  return out;
 }

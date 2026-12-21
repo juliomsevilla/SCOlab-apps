@@ -1162,3 +1162,16 @@ svg.scatter.sc-moviendo, svg.scatter.sc-moviendo g { cursor: grabbing !important
 .qu-atajo small { font-weight: 400; color: var(--suave); }
 button.qu-atajo { padding: 14px; height: auto; }
 .qu-casillas { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0; }
+
+/* Net Rating (pestaña «En pista (Net)» y tablas de comparación): mismos tramos que los informes de los entrenadores */
+.net { display: inline-block; min-width: 54px; padding: 1px 6px; border-radius: 6px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; }
+.net.net-alto { background: color-mix(in srgb, var(--ok) 70%, transparent); color: #fff; }
+.net.net-medio { background: color-mix(in srgb, var(--ok) 22%, transparent); }
+.net.net-malo { background: color-mix(in srgb, var(--mal) 22%, transparent); }
+.net.net-bajo { background: color-mix(in srgb, var(--mal) 70%, transparent); color: #fff; }
+
+/* Gráficos de un partido (jugada a jugada) */
+.grafico-partido { width: 100%; height: auto; display: block; }
+.leyenda-gp { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 6px; font-size: 13px; }
+.leyenda-gp i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+ul.rachas { margin: 0; padding-left: 18px; display: grid; gap: 4px; }

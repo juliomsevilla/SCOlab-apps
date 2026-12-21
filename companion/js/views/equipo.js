@@ -11,7 +11,9 @@ import { conImagenes, nombreEquipo, foto, refEquipo, refCamiseta, botonImagen, f
 import { dispersionEquipos } from "../charts/equipos.js";
 import { panelComparar } from "./comparar.js";
 import { vistaMisEquipos, pestanasEquipos } from "./mis-equipos.js";
-import { enEscritorio } from "../api.js";
+import { enEscritorio, MODO } from "../api.js";
+import { panelEnPista, panelCombinaciones } from "./jugadores.js";
+import { panelJugadaAJugada } from "./jugada-a-jugada.js";
 import { paramHash } from "../state.js";
 
 const V = { ejeX: "der", ejeY: "oer", ordenRB: { col: "reb", dir: -1 }, ordenBL: { col: "ast", dir: -1 }, orden: { col: "posicion", dir: 1 }, ordenAD: { col: "neto", dir: -1 }, ordenTiro: { col: "ppt", dir: -1 }, tabCl: "general", radarA: "", radarB: "", ordenRes: { col: "fecha", dir: 1 }, vars: ["valoracion"] };
@@ -90,8 +92,6 @@ export function vistaEquipo(root, f) {
         onFila: (r) => ir({ f: { pa: r.partido_id === f.pa ? "" : r.partido_id } }), claseFila: (r) => (r.partido_id === f.pa ? "sel" : ""),
       })));
   }
-  root.append(progresion(f, foco));
-
   root.append(panelClasificacion(f, foco, rerender));
 }
 
@@ -121,7 +121,7 @@ if (conImagenes) {
   COLS_CL.rebote = [...LEAD, ...GRUPOS_METRICAS.find(([k]) => k === "rebote")[2].map((m) => colM(m.key))];
   COLS_CL.balon = [...LEAD, ...GRUPOS_METRICAS.find(([k]) => k === "balon")[2].map((m) => colM(m.key))];
 }
-const TABS_CL = [["general", "General"], ["ataque", "Ataque y defensa"], ["tiro", "Tiro"], ...(conImagenes ? [["rebote", "Rebote"], ["balon", "Balón y defensa"], ["dispersion", "Dispersión"]] : []), ["radar", "Radar"], ...(conImagenes ? [["comparar", "Comparar"]] : []), ["info", "Qué significa"]]; // «Qué significa» va siempre la última
+const TABS_CL = [["general", "General"], ["ataque", "Ataque y defensa"], ["tiro", "Tiro"], ...(conImagenes ? [["rebote", "Rebote"], ["balon", "Balón y defensa"], ["dispersion", "Dispersión"]] : []), ["progresion", "Progresión"], ["pista", "En pista (Net)"], ...(MODO === "nativo" ? [["combi", "Combinaciones"], ["jj", "Jugada a jugada"]] : []), ["radar", "Radar"], ...(conImagenes ? [["comparar", "Comparar"]] : []), ["info", "Qué significa"]]; // «Qué significa» va siempre la última
 const ORDENES = { general: ["orden", "clasificacion"], ataque: ["ordenAD", "ataque_defensa"], tiro: ["ordenTiro", "tiro"], rebote: ["ordenRB", "rebote"], balon: ["ordenBL", "balon"] };
 
 function panelDispersion(foco, rerender) {
@@ -138,6 +138,10 @@ function panelDispersion(foco, rerender) {
 function panelClasificacion(f, foco, rerender) {
   const D = S.data, card = h("div", { class: "card" });
   card.append(tabsBar(TABS_CL, V.tabCl, (v) => { V.tabCl = v; rerender(); }));
+  if (V.tabCl === "progresion") return card.append(...progresion(f, foco).children), card;
+  if (V.tabCl === "pista") return card.append(panelEnPista(f, foco, rerender)), card;
+  if (V.tabCl === "combi") return card.append(panelCombinaciones(foco, rerender)), card;
+  if (V.tabCl === "jj") return card.append(panelJugadaAJugada(foco, rerender)), card;
   if (V.tabCl === "radar") return card.append(panelRadar(foco, rerender)), card;
   if (V.tabCl === "info") return card.append(explicacionEquipo()), card;
   if (V.tabCl === "comparar") return card.append(panelComparar(f, rerender)), card;
@@ -229,6 +233,18 @@ function explicacionEquipo() {
       ...parte("Balón y defensa", "", ...catalogo("balon")),
       ...parte("Dispersión", "Cada equipo es su escudo. Eliges qué métrica va en cada eje (por defecto DER en horizontal y OER en vertical). Las líneas discontinuas son la media de los equipos y forman cuatro cuadrantes; con DER y OER, arriba a la izquierda están los que mejor atacan y defienden. Pasa el ratón (o toca) para ver los valores; pulsa un escudo para filtrar ese equipo."),
     ] : []),
+    ...parte("En pista (Net)", "Cómo le va al equipo con cada jugador en pista. En la app del Mac, con el jugada a jugada guardado, es exacto: se cuentan las posesiones y puntos de cada tramo en que estaba en pista. Sin él, es una estimación (la FEB no publica los cambios).",
+      li("+/-", "diferencia de puntos del equipo mientras el jugador estuvo en pista."),
+      li("Pos", "posesiones propias con él en pista (exactas con jugada a jugada; con la estimación se reparten según sus minutos)."),
+      li("OER / DER / Net", "puntos anotados y encajados por 100 posesiones con él en pista, y su diferencia. Solo con jugada a jugada: la estimación no separa ataque y defensa."),
+      li("Sin él y En pista − sin él", "lo mismo con el jugador en el banquillo, y cuánto cambia el Net del equipo con él en pista. Un valor alto con pocas posesiones es ruido.")),
+    ...(MODO === "nativo" ? parte("Combinaciones y jugada a jugada", "Salen del jugada a jugada de la FEB (sustituciones, tiros, rebotes, pérdidas y tiempos muertos con su reloj), así que son exactos y no una estimación. Solo cuentan los partidos con jugada a jugada guardado.",
+      li("Combinaciones", "parejas, tríos, cuartetos y quintetos: minutos juntos en pista, posesiones propias (Pos), puntos anotados por 100 posesiones (OER), encajados por 100 posesiones del rival (DER, menos es mejor) y Net = OER − DER."),
+      li("Origen de los puntos", "puntos por partido y por posesión según cómo empieza la posesión: tras pérdida rival, segunda oportunidad (rebote ofensivo), rebote defensivo o saque tras canasta."),
+      li("Ritmo y marcador", "posesiones por 40 minutos y puntos por posesión cuando el equipo va delante, detrás o empatado."),
+      li("Tiempos muertos", "diferencia de puntos del equipo que lo pide, 2 minutos antes y 2 minutos después."),
+      li("Final igualado", "últimos 5 minutos del cuarto cuarto en partidos que llegan con 5 puntos o menos de diferencia."),
+      li("Asistencias y rotación", "quién asiste a quién, y cuántos minutos seguidos juega cada jugador y cuántos minutos y puntos tiene en los finales igualados.")) : []),
     ...parte("Radar", "Cada eje (ritmo, ataque, defensa, PPT2, PPT3 y TS%) va del peor equipo (centro) al mejor (borde), así se pueden comparar métricas con unidades distintas. En defensa se invierte: borde = pocos puntos encajados. En ritmo, el borde es solo el más rápido. Se compara con otro equipo o con la media."),
     ...(conImagenes ? parte("Comparar", "De 2 a 4 equipos, métrica a métrica, en medias por partido. En verde y negrita, el mejor de los comparados. Junto a cada valor, su puesto en la liga: 1º es el mejor (en pérdidas, faltas o lo que se concede, el valor más bajo); donde no hay un «mejor», como en posesiones o intentos, 1º es el más alto. El color marca el tercio alto y el bajo. Además de las métricas anteriores incluye estas:",
       ...catalogo("general"), ...catalogo("rival")) : []));

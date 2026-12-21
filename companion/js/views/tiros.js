@@ -7,7 +7,7 @@ import { kde, pintarDensidad, pintarEficiencia, pintarZonas, estadisticasZonas, 
 import { AYUDA } from "../ayuda.js";
 import { canvasCancha, nombreArchivo } from "../export.js";
 
-const T = { pista: "sencilla", bw: 1.2, cuartos: new Set(), ac: true, fa: true, tabDisp: "mapa", tabSR: "mapa" };
+const T = { pista: "sencilla", bw: 1.2, cuartos: new Set(), tramo: "", ac: true, fa: true, tabDisp: "mapa", tabSR: "mapa" };
 const CUARTOS = [[1, "1.º"], [2, "2.º"], [3, "3.º"], [4, "4.º"], [5, "Prór."]];
 const pts100 = (pts, n) => (n ? f2(pts / n) : "—");
 const fila = (a, b) => h("div", { class: "fila" }, h("span", { class: "m", text: a }), h("span", { text: b }));
@@ -144,7 +144,8 @@ const nota = (t) => h("div", { class: "vacio", style: { padding: "10px" }, text:
 
 function seleccion(f) {
   const foco = equipoEnFoco(f);
-  const q = (l) => (T.cuartos.size ? l.filter((x) => T.cuartos.has(Math.min(x.cuarto, 5))) : l);
+  const TRAMOS = { inicio: (t) => t >= 300, final: (t) => t < 300, ultimos2: (t) => t < 120 };
+  const q = (l) => { let r = T.cuartos.size ? l.filter((x) => T.cuartos.has(Math.min(x.cuarto, 5))) : l; if (T.tramo) r = r.filter((x) => x.tiempo_seg != null && TRAMOS[T.tramo](x.tiempo_seg)); return r; };
   let base = S.data.tiros;
   if (f.ju) base = base.filter((t) => t.jugador === nombreDeKey(f.ju) && t.equipo === equipoDeKey(f.ju));
   else if (foco) base = base.filter((t) => t.equipo === foco);
@@ -174,6 +175,8 @@ export function vistaTiros(root, f) {
     h("div", { class: "campo" }, h("label", { text: "Pista" }), segmentado([["sencilla", "Sencilla"], ["completa", "Completa"]], T.pista, (v) => { T.pista = v; rerender(); }, "Tipo de pista")),
     h("div", { class: "campo" }, h("label", { text: "Cuarto" }), h("div", { class: "chips" }, CUARTOS.map(([q, l]) =>
       h("button", { type: "button", class: "chip", "aria-pressed": String(T.cuartos.has(q)), onclick: () => { T.cuartos.has(q) ? T.cuartos.delete(q) : T.cuartos.add(q); rerender(); } }, l)))),
+    h("div", { class: "campo" }, h("label", { text: "Tramo del cuarto" }), h("div", { class: "chips" }, [["", "Todo"], ["inicio", "Primeros 5 min"], ["final", "Últimos 5 min"], ["ultimos2", "Últimos 2 min"]].map(([v, l]) =>
+      h("button", { type: "button", class: "chip", "aria-pressed": String(T.tramo === v), onclick: () => { T.tramo = v; rerender(); } }, l)))),
     h("div", { class: "campo" }, h("label", { text: "Tiros" }), h("div", { class: "chips" },
       h("button", { type: "button", class: "chip", "aria-pressed": String(T.ac), onclick: () => { T.ac = !T.ac; rerender(); } }, "Aciertos"),
       h("button", { type: "button", class: "chip", "aria-pressed": String(T.fa), onclick: () => { T.fa = !T.fa; rerender(); } }, "Fallos")))));

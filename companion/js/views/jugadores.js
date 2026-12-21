@@ -2,7 +2,7 @@
 import { dorsalesUsados } from "../dorsales.js";
 import { POSICIONES, posicionesDeVideo, clasificarTriples, CLASES_T3, MIN_T3 } from "../posiciones.js";
 import { mosaicoPosiciones } from "./posiciones-mosaico.js";
-import { h, f0, f1, f2, fpct, tabla, vacioMsg, icono, dialogo, kpi, fechaCorta, tabsBar, conAyuda } from "../util.js";
+import { h, f0, f1, f2, fpct, fsigno, tabla, vacioMsg, icono, dialogo, kpi, fechaCorta, tabsBar, conAyuda } from "../util.js";
 import { S, ir, leerHash, jugadorKey, equipoEnFoco, nombreDeKey, equipoDeKey, partidosDeEquipo } from "../state.js";
 import { AYUDA } from "../ayuda.js";
 import { invoke, MODO } from "../api.js";
@@ -12,14 +12,15 @@ import { perfilesDeTiro, perfilDe, MIN_TIROS_PERFIL } from "../perfil-tiro.js";
 import { scatter } from "../charts/scatter.js";
 import { radar } from "../charts/radar.js";
 import { botonCSV, nombreArchivo } from "../export.js";
-import { avanzadasFila } from "../metricas.js";
+import { avanzadasFila, netEnPista } from "../metricas.js";
 import { tsPct } from "../escalas.js";
 import { partirNombre } from "../jugada-modelo.js";
 import { olvidarPayloads, CTX_VACIO, tituloAuto } from "./vinculo.js";
 import { panelRelacionado } from "./relacionado.js";
+import { datosAnalisis } from "./jugada-a-jugada.js";
 import { conImagenes, nombreJugador, nombreEquipo, foto, refJugador, botonImagen } from "../imagenes.js";
 
-const J = { orden: { col: "puntos", dir: -1 }, ordenIdx: { col: "indice_final", dir: -1 }, ordenPJ: { col: "fecha", dir: 1 }, ordenProm: { col: "puntos_prom", dir: -1 }, ordenBox: { col: "puntos", dir: -1 }, ordenTiro: { col: "ppt", dir: -1 }, ordenPerfil: { col: "pt_dist", dir: 1 }, ordenUso: { col: "uso_pct", dir: -1 }, ordenT3: { col: "t3_40", dir: -1 }, zoomT3: { d: null, foco: null }, radarA: "", radarB: "", q: "", tab: "temporada", zoom: { d: null, foco: null } };
+const J = { orden: { col: "puntos", dir: -1 }, ordenIdx: { col: "indice_final", dir: -1 }, ordenPJ: { col: "fecha", dir: 1 }, ordenProm: { col: "puntos_prom", dir: -1 }, ordenBox: { col: "puntos", dir: -1 }, ordenTiro: { col: "ppt", dir: -1 }, ordenPerfil: { col: "pt_dist", dir: 1 }, ordenUso: { col: "uso_pct", dir: -1 }, ordenPista: { col: "p_net", dir: -1 }, ordenCombi: { col: "c_net", dir: -1 }, combiK: 5, combiMin: 2, combiQ: "", ordenT3: { col: "t3_40", dir: -1 }, zoomT3: { d: null, foco: null }, radarA: "", radarB: "", q: "", tab: "temporada", zoom: { d: null, foco: null } };
 const T = (key, label, extra = {}) => ({ key, label, title: AYUDA[key], ...extra });
 const idx100 = (r) => (r.muestra_insuficiente || r.indice_final == null ? null : r.indice_final * 100);
 const celdaIdx = (r) => (idx100(r) == null ? h("span", { class: "pill", title: "Menos de 30 tiros de campo: fuera del ranking", text: "—" })
@@ -59,6 +60,20 @@ const COLS_TIRO = [...IDENT, T("tiros_campo", "TC", { num: true, title: AYUDA.ti
   T("ts_pct", "TS%", { num: true, val: ts100, fmt: fpct }), T("ppt2", "PPT2", { num: true, fmt: f2 }), T("ppt3", "PPT3", { num: true, fmt: f2 }), T("ppt", "PPT", { num: true, fmt: f2 }), T("ppm", "Pts/min", { num: true, fmt: f2 })];
 const COLS_USO = [...IDENT, T("minutos_total", "Min", { num: true, fmt: f0 }), T("pos_usadas", "Pos", { num: true, fmt: f0 }), T("uso_pct", "Uso", { num: true, fmt: fpct }), T("pp_pos", "Pts/pos", { num: true, fmt: f2 }),
   T("abs_t2", "% T2 eq.", { num: true, fmt: fpct }), T("abs_t3", "% T3 eq.", { num: true, fmt: fpct }), T("abs_tc", "% TC eq.", { num: true, fmt: fpct }), T("rol", "Rol", { render: celdaRol })];
+// Net Rating con el jugador en pista (estimado: +/- exacto entre posesiones repartidas por minutos). Colores como los informes de los entrenadores.
+const tonoNet = (v) => (v == null ? "" : v > 10 ? "net-alto" : v >= 5 ? "net-medio" : v <= -10 ? "net-bajo" : v <= -5 ? "net-malo" : "");
+const celdaNet = (clave) => (r) => (r[clave] == null ? "—" : h("span", { class: `net ${tonoNet(r[clave])}`, text: fsigno(r[clave]) }));
+const COLS_PISTA = [...IDENT, T("p_min", "Min", { num: true, fmt: f0, title: "Minutos jugados en los partidos con acta" }),
+  T("p_poss", "Pos (est.)", { num: true, fmt: f0, title: "Posesiones con él en pista, estimadas: su parte de los minutos del partido × posesiones del partido" }),
+  T("p_pm", "+/-", { num: true, fmt: fsigno, title: AYUDA.mas_menos + ". Suma de todos sus partidos" }),
+  T("p_net", "Net en pista", { num: true, render: celdaNet("p_net"), title: "Puntos de diferencia por 100 posesiones con él en pista: 100 × (+/-) / posesiones en pista. Estimado" }),
+  T("p_poss_off", "Pos sin él", { sec: true, num: true, fmt: f0, title: "Posesiones estimadas con él en el banquillo" }),
+  T("p_net_off", "Net sin él", { num: true, render: celdaNet("p_net_off"), title: "Net del equipo por 100 posesiones cuando él no estaba en pista" }),
+  T("p_on_off", "En pista − sin él", { num: true, render: celdaNet("p_on_off"), title: "Net en pista menos Net sin él: cuánto mejora o empeora el equipo con él en pista" })];
+function conPista(j, mapa) {
+  const p = mapa.get(jugadorKey(j.jugador, j.equipo));
+  return p ? { ...j, p_min: p.min, p_poss: p.poss, p_pm: p.pm, p_net: p.net, p_poss_off: p.poss_off, p_net_off: p.net_off, p_on_off: p.on_off } : { ...j, p_poss: 0 };
+}
 const GEO_TIRO = { aro: { x: C.HX, y: C.HY }, esTriple: (t) => puntosDeTiro(t) === 3 };
 const COLS_PERFIL = [...IDENT, T("pt_tiros", "Tiros", { num: true }), T("pt_dist", "Dist. media (m)", { num: true, fmt: f1 }),
   T("pt_t3", "% triples", { num: true, fmt: fpct }), T("pt_aro", "% en el aro", { num: true, fmt: fpct })];
@@ -98,9 +113,19 @@ export function vistaJugadores(root, f) {
   }
 }
 
-function buscador(rerender, norm) {
-  return h("div", { class: "buscar" }, icono("buscar"), h("input", { type: "search", placeholder: "Buscar jugador…", value: J.q, "aria-label": "Buscar jugador",
-    oninput: (e) => { J.q = e.target.value; const pos = e.target.selectionStart; rerender(); const i = document.querySelector(".buscar input"); i.focus(); i.setSelectionRange(pos, pos); } }));
+/** Caja de búsqueda. `clave` es el campo de `J` donde guarda el texto. Al escribir se repinta la vista entera: se conserva el desplazamiento para que no salte arriba. */
+function buscador(rerender, norm, clave = "q") {
+  return h("div", { class: "buscar" }, icono("buscar"), h("input", { type: "search", placeholder: "Buscar jugador…", value: J[clave], "aria-label": "Buscar jugador",
+    oninput: (e) => {
+      J[clave] = e.target.value; const pos = e.target.selectionStart, cont = contenedorDesplazable(e.target), top = cont ? cont.scrollTop : 0;
+      rerender();
+      if (cont) cont.scrollTop = top;
+      const i = document.querySelector(".buscar input"); i.focus({ preventScroll: true }); i.setSelectionRange(pos, pos);
+    } }));
+}
+function contenedorDesplazable(el) {
+  for (let p = el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p; }
+  return document.scrollingElement;
 }
 function pool(foco, norm) {
   let filas = S.data.jugadores.filter((j) => !foco || j.equipo === foco);
@@ -115,15 +140,92 @@ function panelIndice(f, foco, rerender) {
   const cols = foco ? COLS_IDX.filter((c) => c.key !== "equipo") : COLS_IDX;
   return h("div", null, h("h2", { text: "Índice de Versatilidad" }, h("span", { class: "sub", text: "producción, eficiencia y versatilidad espacial" }),
     h("div", { class: "acciones" }, botonCSV({ cols, filas, orden: J.ordenIdx, nombre: nombreArchivo("indice_versatilidad", foco, S.data.temporada) }))),
-    tabla({ cols: foco ? COLS_IDX.filter((c) => c.key !== "equipo") : COLS_IDX, filas, orden: J.ordenIdx, onOrden: (o) => { J.ordenIdx = o; rerender(); }, onFila: (r) => ir({ f: { ju: jugadorKey(r.jugador, r.equipo) } }), claseFila: selClase(f) }),
+    tabla({ cols: foco ? COLS_IDX.filter((c) => c.key !== "equipo") : COLS_IDX, filas, orden: J.ordenIdx, onOrden: (o) => { J.ordenIdx = o; rerender(); }, onFila: (r) => fichaJugador(r, rerender), claseFila: selClase(f) }),
     nota(filas.filter((x) => x.muestra_insuficiente).length));
+}
+
+/** Pestaña «En pista (Net)» de *Equipos*. */
+export function panelEnPista(f, foco, rerender) {
+  const norm = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  if (MODO !== "nativo") return panelPista(f, foco, rerender, norm);
+  const d = datosAnalisis(rerender);
+  if (!d) return h("div", null, h("h2", { text: "En pista (Net)" }), vacioMsg("Calculando…"));
+  return d.en_pista?.length ? panelPistaExacto(f, foco, rerender, norm, d.en_pista) : panelPista(f, foco, rerender, norm); // sin jugada a jugada guardado, la estimación de siempre
+}
+// Con el jugada a jugada, el Net de cada jugador es exacto: se cuentan las posesiones y puntos de cada tramo en que estaba en pista.
+const por100 = (a, b) => (b > 0 ? (100 * a) / b : null);
+const COLS_PISTA_EXACTO = [...IDENT.filter((c) => c.key !== "partidos"), T("p_pj", "PJ", { num: true, title: "Partidos con jugada a jugada en los que ha jugado" }),
+  T("p_min", "Min", { num: true, fmt: f0, title: "Minutos en pista" }), T("p_poss", "Pos", { num: true, fmt: f0, title: "Posesiones propias con él en pista" }),
+  T("p_pm", "+/-", { num: true, fmt: fsigno, title: "Puntos a favor menos en contra con él en pista" }),
+  T("p_oer", "OER", { num: true, fmt: f1, title: "Puntos anotados por 100 posesiones con él en pista" }), T("p_der", "DER", { num: true, fmt: f1, title: "Puntos encajados por 100 posesiones del rival con él en pista (menos es mejor)" }),
+  T("p_net", "Net en pista", { num: true, render: celdaNet("p_net"), title: "OER − DER con él en pista" }),
+  T("p_poss_off", "Pos sin él", { sec: true, num: true, fmt: f0, title: "Posesiones propias con él en el banquillo" }),
+  T("p_net_off", "Net sin él", { num: true, render: celdaNet("p_net_off"), title: "Net del equipo cuando él no estaba en pista" }),
+  T("p_on_off", "En pista − sin él", { num: true, render: celdaNet("p_on_off"), title: "Cuánto mejora o empeora el equipo con él en pista" })];
+function panelPistaExacto(f, foco, rerender, norm, filasPista) {
+  const mapa = new Map(filasPista.map((r) => [jugadorKey(r.jugador, r.equipo), r]));
+  const cols = foco ? COLS_PISTA_EXACTO.filter((c) => c.key !== "equipo") : COLS_PISTA_EXACTO;
+  const filas = pool(foco, norm).flatMap((j) => {
+    const p = mapa.get(jugadorKey(j.jugador, j.equipo)); if (!p) return [];
+    const oer = por100(p.pts_f, p.pos_f), der = por100(p.pts_c, p.pos_c), net = oer != null && der != null ? oer - der : null;
+    const oerOff = por100(p.off_pts_f, p.off_pos_f), derOff = por100(p.off_pts_c, p.off_pos_c), netOff = oerOff != null && derOff != null ? oerOff - derOff : null;
+    return [{ ...j, p_pj: p.pj, p_min: p.seg / 60, p_poss: p.pos_f, p_pm: p.pts_f - p.pts_c, p_oer: oer, p_der: der, p_net: net, p_poss_off: p.off_pos_f, p_net_off: netOff, p_on_off: net != null && netOff != null ? net - netOff : null }];
+  });
+  return h("div", null, h("h2", null, "En pista (Net)", h("span", { class: "sub", text: "cómo le va al equipo con cada jugador en pista (exacto, del jugada a jugada)" }), h("span", { style: { flex: 1 } }), buscador(rerender, norm),
+    botonCSV({ cols, filas, orden: J.ordenPista, nombre: nombreArchivo("en_pista_net", foco, S.data.temporada) })),
+    tabla({ cols, filas, orden: J.ordenPista, onOrden: (o) => { J.ordenPista = o; rerender(); }, onFila: (r) => fichaJugador(r, rerender), claseFila: selClase(f), vacioTxt: "Ningún jugador coincide" }),
+    h("p", { class: "nota-kpi", text: "Exacto: sale de las sustituciones, tiros, rebotes y pérdidas de la FEB, no de una estimación. Solo cuentan los partidos con jugada a jugada guardado. Con pocas posesiones el Net es muy inestable: mira «Pos» antes de fiarte. Verde: más de +10; verde claro: +5 a +10; rojo claro: −5 a −10; rojo: menos de −10." }));
+}
+function panelPista(f, foco, rerender, norm) {
+  const mapa = netEnPista(S.data), filas = pool(foco, norm).map((j) => conPista(j, mapa)).filter((r) => r.p_poss > 0), cols = foco ? COLS_PISTA.filter((c) => c.key !== "equipo") : COLS_PISTA;
+  return h("div", null, h("h2", null, "En pista (Net)", h("span", { class: "sub", text: "cómo le va al equipo con cada jugador en pista (estimado)" }), h("span", { style: { flex: 1 } }), buscador(rerender, norm),
+    botonCSV({ cols, filas, orden: J.ordenPista, nombre: nombreArchivo("en_pista_net", foco, S.data.temporada) })),
+    tabla({ cols, filas, orden: J.ordenPista, onOrden: (o) => { J.ordenPista = o; rerender(); }, onFila: (r) => fichaJugador(r, rerender), claseFila: selClase(f), vacioTxt: "Ningún jugador coincide" }),
+    h("p", { class: "nota-kpi", text: "Estimado: la FEB no publica los cambios, así que las posesiones con él en pista se reparten según sus minutos. El +/- sí es exacto. Con pocas posesiones el Net es muy inestable: mira «Pos (est.)» antes de fiarte. No se puede separar ataque y defensa. Verde: más de +10; verde claro: +5 a +10; rojo claro: −5 a −10; rojo: menos de −10." }));
+}
+
+// Parejas, tríos, cuartetos y quintetos con lo que pasó mientras estaban juntos en pista (del jugada a jugada de la FEB: exacto, sin estimar).
+const COLS_COMBI = [T("c_jug", "Jugadores", { render: (r) => h("span", { class: "combi-jug", text: r.jugadores.map(apellidoCorto).join(" · ") }), val: (r) => r.jugadores.join(" ") }),
+  T("equipo", "Equipo", { render: (r) => nombreEquipo(r.equipo, r) }), T("pj", "PJ", { num: true, title: "Partidos en los que han estado juntos en pista" }),
+  T("c_min", "Min", { num: true, fmt: f1, title: "Minutos que han estado juntos en pista" }),
+  T("pos_f", "Pos", { num: true, fmt: f0, title: "Posesiones de su equipo con ellos juntos en pista: tiros de campo + 0,44 × tiros libres + pérdidas − rebotes ofensivos" }),
+  T("c_oer", "OER", { num: true, fmt: f1, title: "Puntos anotados por 100 posesiones propias con ellos juntos" }),
+  T("c_der", "DER", { num: true, fmt: f1, title: "Puntos encajados por 100 posesiones del rival con ellos juntos (menos es mejor)" }),
+  T("c_dif", "+/-", { num: true, fmt: fsigno, title: "Puntos a favor menos puntos en contra con ellos juntos en pista" }),
+  T("c_net", "Net", { num: true, render: celdaNet("c_net"), title: "OER − DER: puntos de diferencia por 100 posesiones con ellos juntos" })];
+const apellidoCorto = (n) => { const p = String(n).split(" "); return p.length > 1 ? p[0][0] + ". " + p.slice(1).join(" ") : n; };
+function conCombi(a) {
+  const oer = a.pos_f > 0 ? 100 * a.pts_f / a.pos_f : null, der = a.pos_c > 0 ? 100 * a.pts_c / a.pos_c : null;
+  return { ...a, c_min: a.seg / 60, c_oer: oer, c_der: der, c_dif: a.pts_f - a.pts_c, c_net: oer != null && der != null ? oer - der : null };
+}
+let cacheCombi = { db: null, datos: null };
+export function panelCombinaciones(foco, rerender) {
+  if (MODO !== "nativo") return h("div", null, h("h2", { text: "Combinaciones" }), vacioMsg("Las combinaciones se calculan en la app del Mac."));
+  if (cacheCombi.db !== S.db) {
+    const db = S.db; cacheCombi = { db, datos: null };
+    invoke("leer_alineaciones", { db }).then((d) => { if (cacheCombi.db === db) { cacheCombi.datos = d; rerender(); } }).catch((e) => { if (cacheCombi.db === db) { cacheCombi.datos = []; cacheCombi.error = String(e); rerender(); } });
+  }
+  if (!cacheCombi.datos) return h("div", null, h("h2", { text: "Combinaciones" }), vacioMsg("Calculando combinaciones…"));
+  const todas = cacheCombi.datos;
+  if (!todas.length) return h("div", null, h("h2", { text: "Combinaciones" }), vacioMsg(cacheCombi.error || "Este grupo no tiene el jugada a jugada guardado. Pulsa «Actualizar» en Datos para bajarlo."));
+  const cols = foco ? COLS_COMBI.filter((c) => c.key !== "equipo") : COLS_COMBI;
+  const normC = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(), qc = normC(J.combiQ.trim());
+  const filas = todas.filter((a) => a.jugadores.length === J.combiK && (!foco || a.equipo === foco)).map(conCombi).filter((r) => r.seg >= J.combiMin * 60).filter((r) => !qc || r.jugadores.some((n) => normC(n).includes(qc)));
+  const sel = (valor, opciones, cambia) => h("select", { onchange: (e) => cambia(e.target.value) }, opciones.map(([v, t]) => h("option", { value: v, selected: String(v) === String(valor) ? "" : null, text: t })));
+  return h("div", null, h("h2", null, "Combinaciones", h("span", { class: "sub", text: "quién juega junto y cómo le va al equipo (jugada a jugada)" }), h("span", { style: { flex: 1 } }),
+    buscador(rerender, normC, "combiQ"),
+    sel(J.combiK, [[2, "Parejas"], [3, "Tríos"], [4, "Cuartetos"], [5, "Quintetos"]], (v) => { J.combiK = +v; rerender(); }),
+    sel(J.combiMin, [[2, "Desde 2 min"], [5, "Desde 5 min"], [10, "Desde 10 min"], [20, "Desde 20 min"]], (v) => { J.combiMin = +v; rerender(); }),
+    botonCSV({ cols, filas, orden: J.ordenCombi, nombre: nombreArchivo("combinaciones", foco, S.data.temporada) })),
+    tabla({ cols, filas, orden: J.ordenCombi, onOrden: (o) => { J.ordenCombi = o; rerender(); }, vacioTxt: "Ninguna combinación llega al tiempo mínimo" }),
+    h("p", { class: "nota-kpi", text: "Cálculo exacto desde las sustituciones y jugadas de la FEB (los segundos de cada jugador coinciden con su acta). Solo cuentan los partidos con jugada a jugada guardado. Las posesiones son propias en OER y del rival en DER. Verde: Net mayor de +10; rojo: menor de −10. Con pocos minutos juntos el Net es muy inestable." }));
 }
 
 function panelPerfil(f, foco, rerender, norm) {
   const filas = pool(foco, norm).map(conPerfil), cols = foco ? COLS_PERFIL.filter((c) => c.key !== "equipo") : COLS_PERFIL;
   return h("div", null, h("h2", null, "Perfil de tiro", h("span", { class: "sub", text: "desde dónde tira cada jugador" }), h("span", { style: { flex: 1 } }), buscador(rerender, norm),
     botonCSV({ cols, filas, orden: J.ordenPerfil, nombre: nombreArchivo("perfil_tiro", foco, S.data.temporada) })),
-    tabla({ cols, filas, orden: J.ordenPerfil, onOrden: (o) => { J.ordenPerfil = o; rerender(); }, onFila: (r) => ir({ f: { ju: jugadorKey(r.jugador, r.equipo) } }), claseFila: selClase(f), vacioTxt: "Ningún jugador coincide" }),
+    tabla({ cols, filas, orden: J.ordenPerfil, onOrden: (o) => { J.ordenPerfil = o; rerender(); }, onFila: (r) => fichaJugador(r, rerender), claseFila: selClase(f), vacioTxt: "Ningún jugador coincide" }),
     h("p", { class: "nota-kpi", text: `Con menos de ${MIN_TIROS_PERFIL} tiros de campo en la temporada no se calcula el perfil («—»).` }));
 }
 
@@ -131,7 +233,7 @@ function panelTabla(id, colsTodas, claveOrden, titulo, sub, f, foco, rerender, n
   const filas = pool(foco, norm), cols = foco ? colsTodas.filter((c) => c.key !== "equipo") : colsTodas;
   return h("div", null, h("h2", null, titulo, h("span", { class: "sub", text: sub }), h("span", { style: { flex: 1 } }), buscador(rerender, norm),
     botonCSV({ cols, filas, orden: J[claveOrden], nombre: nombreArchivo(id + "_jugadores", foco, S.data.temporada) })),
-    tabla({ cols, filas, orden: J[claveOrden], onOrden: (o) => { J[claveOrden] = o; rerender(); }, onFila: (r) => ir({ f: { ju: jugadorKey(r.jugador, r.equipo) } }), claseFila: selClase(f), vacioTxt: "Ningún jugador coincide" }),
+    tabla({ cols, filas, orden: J[claveOrden], onOrden: (o) => { J[claveOrden] = o; rerender(); }, onFila: (r) => fichaJugador(r, rerender), claseFila: selClase(f), vacioTxt: "Ningún jugador coincide" }),
     id === "uso" ? h("p", { class: "nota-kpi", text: "El rol (Referente / Punto débil / Infrautilizado) solo se asigna con 30 o más tiros de campo en la temporada." }) : null);
 }
 
@@ -214,7 +316,7 @@ function panelTriples(f, foco, rerender, norm) {
       cuadrantes: [{ x: "der", y: "arr", texto: CLASES_T3[0] }, { x: "der", y: "aba", texto: CLASES_T3[1] }, { x: "izq", y: "arr", texto: CLASES_T3[2] }, { x: "izq", y: "aba", texto: CLASES_T3[3] }] })
       : vacioMsg("Aún no hay jugadores con muestra suficiente", `Hacen falta al menos ${MIN_T3} triples intentados.`),
     h("p", { class: "nota-kpi", text: `Líneas: medias del grupo, ${f1(refVol)} triples intentados por 40 minutos y ${fpct(refPct)} de acierto. Con menos de ${MIN_T3} intentos no se clasifica.` }),
-    tabla({ cols, filas: vis, orden: J.ordenT3, onOrden: (o) => { J.ordenT3 = o; rerender(); }, onFila: (r) => ir({ f: { ju: jugadorKey(r.jugador, r.equipo) } }), claseFila: selClase(f), vacioTxt: "Ningún jugador coincide" }));
+    tabla({ cols, filas: vis, orden: J.ordenT3, onOrden: (o) => { J.ordenT3 = o; rerender(); }, onFila: (r) => fichaJugador(r, rerender), claseFila: selClase(f), vacioTxt: "Ningún jugador coincide" }));
 }
 
 function camposPosiciones(j, alCambiar, D = S.data) {
@@ -409,14 +511,14 @@ function panelStats(f, foco, rerender, norm) {
     const p = S.idx.partidos.get(f.pa);
     const filas = D.partidosJugador.filter((r) => r.partido_id === f.pa).map(conAvanzadas);
     return h("div", null, h("h2", { text: `Box score — ${p ? p.equipo_local + " vs " + p.equipo_visitante : ""}` }, h("div", { class: "acciones" }, botonCSV({ cols: COLS_BOX, filas, orden: J.ordenBox, nombre: nombreArchivo("boxscore", p?.equipo_local, p?.equipo_visitante, p?.fecha?.slice(0, 10)) }))),
-      tabla({ cols: COLS_BOX, filas, orden: J.ordenBox, onOrden: (o) => { J.ordenBox = o; rerender(); }, onFila: (r) => ir({ f: { ju: jugadorKey(r.jugador, r.equipo) } }) }));
+      tabla({ cols: COLS_BOX, filas, orden: J.ordenBox, onOrden: (o) => { J.ordenBox = o; rerender(); }, onFila: (r) => fichaJugador(r, rerender) }));
   }
   const filas = pool(foco, norm);
   const colsE = foco ? COLS_TEMP.filter((c) => c.key !== "equipo") : COLS_TEMP;
   return h("div", null, h("h2", null, `${foco ? foco + " — jugadores" : "Jugadores — todo el grupo"} (${filas.length})`, h("span", { style: { flex: 1 } }), buscador(rerender, norm),
     f.ju ? h("button", { type: "button", class: "btn", onclick: () => fichaJugador(D.jugadores.find((j) => jugadorKey(j.jugador, j.equipo) === f.ju), rerender) }, "Ver ficha") : null,
     botonCSV({ cols: colsE, filas, orden: J.orden, nombre: nombreArchivo("estadisticas_jugadores", foco, S.data.temporada) })),
-    tabla({ cols: foco ? COLS_TEMP.filter((c) => c.key !== "equipo") : COLS_TEMP, filas, orden: J.orden, onOrden: (o) => { J.orden = o; rerender(); }, onFila: (r) => ir({ f: { ju: jugadorKey(r.jugador, r.equipo) } }), claseFila: selClase(f), vacioTxt: "Ningún jugador coincide" }),
+    tabla({ cols: foco ? COLS_TEMP.filter((c) => c.key !== "equipo") : COLS_TEMP, filas, orden: J.orden, onOrden: (o) => { J.orden = o; rerender(); }, onFila: (r) => fichaJugador(r, rerender), claseFila: selClase(f), vacioTxt: "Ningún jugador coincide" }),
     nota(filas.filter((x) => x.muestra_insuficiente).length));
 }
 
