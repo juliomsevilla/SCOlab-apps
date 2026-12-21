@@ -20,7 +20,7 @@ import { panelRelacionado } from "./relacionado.js";
 import { datosAnalisis } from "./jugada-a-jugada.js";
 import { conImagenes, nombreJugador, nombreEquipo, foto, refJugador, botonImagen } from "../imagenes.js";
 
-const J = { orden: { col: "puntos", dir: -1 }, ordenIdx: { col: "indice_final", dir: -1 }, ordenPJ: { col: "fecha", dir: 1 }, ordenProm: { col: "puntos_prom", dir: -1 }, ordenBox: { col: "puntos", dir: -1 }, ordenTiro: { col: "ppt", dir: -1 }, ordenPerfil: { col: "pt_dist", dir: 1 }, ordenUso: { col: "uso_pct", dir: -1 }, ordenPista: { col: "p_net", dir: -1 }, ordenCombi: { col: "c_net", dir: -1 }, combiK: 5, combiMin: 2, combiQ: "", ordenT3: { col: "t3_40", dir: -1 }, zoomT3: { d: null, foco: null }, radarA: "", radarB: "", q: "", tab: "temporada", zoom: { d: null, foco: null } };
+const J = { orden: { col: "puntos", dir: -1 }, ordenIdx: { col: "indice_final", dir: -1 }, ordenPJ: { col: "fecha", dir: 1 }, ordenProm: { col: "puntos_prom", dir: -1 }, ordenBox: { col: "puntos", dir: -1 }, ordenTiro: { col: "ppt", dir: -1 }, ordenPerfil: { col: "pt_dist", dir: 1 }, ordenUso: { col: "uso_pct", dir: -1 }, ordenPista: { col: "p_net", dir: -1 }, ordenCombi: { col: "c_net", dir: -1 }, combiK: 5, combiMin: 2, combiQ: "", combiPos: false, ordenPos: {}, ordenT3: { col: "t3_40", dir: -1 }, zoomT3: { d: null, foco: null }, radarA: "", radarB: "", q: "", tab: "temporada", zoom: { d: null, foco: null } };
 const T = (key, label, extra = {}) => ({ key, label, title: AYUDA[key], ...extra });
 const idx100 = (r) => (r.muestra_insuficiente || r.indice_final == null ? null : r.indice_final * 100);
 const celdaIdx = (r) => (idx100(r) == null ? h("span", { class: "pill", title: "Menos de 30 tiros de campo: fuera del ranking", text: "—" })
@@ -194,6 +194,31 @@ function conCombi(a) {
   const oer = a.pos_f > 0 ? 100 * a.pts_f / a.pos_f : null, der = a.pos_c > 0 ? 100 * a.pts_c / a.pos_c : null;
   return { ...a, c_min: a.seg / 60, c_oer: oer, c_der: der, c_dif: a.pts_f - a.pts_c, c_net: oer != null && der != null ? oer - der : null };
 }
+
+// Tipos de pareja y de trío como en los informes de entrenadores: [título, posiciones de cada columna]
+const TIPOS_POS = {
+  2: [["Parejas de Guards", ["base", "escolta"]], ["Parejas de Forwards", ["alero", "ala-pivot"]], ["Parejas 4-5", ["ala-pivot", "pivot"]], ["Parejas 1-5", ["base", "pivot"]]],
+  3: [["Base, Escolta, Alero", ["base", "escolta", "alero"]], ["Base, Ala-Pívot, Pívot", ["base", "ala-pivot", "pivot"]], ["Base, Escolta, Pívot", ["base", "escolta", "pivot"]], ["Alero, Ala-Pívot, Pívot", ["alero", "ala-pivot", "pivot"]]],
+};
+const sinTildes = (t) => String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+/** Posición principal de la ficha de cada jugador, por equipo y nombre (el de la FEB, que es el que trae el jugada a jugada). */
+function posicionesFicha() {
+  const m = new Map();
+  for (const j of S.data.jugadores) if (j.posicion) m.set(`${j.equipo}\u0001${sinTildes(j.jugador_feb || j.jugador)}`, j.posicion);
+  return m;
+}
+/** Las combinaciones que encajan en un tipo: cada jugador en la columna de su posición (rol0, rol1, rol2), ordenadas por nombres. */
+function combinacionesPorPosicion(filas, roles) {
+  const pos = posicionesFicha(), salida = [];
+  for (const r of filas) {
+    const ps = r.jugadores.map((n) => pos.get(`${r.equipo}\u0001${sinTildes(n)}`));
+    if ([...roles].sort().join() !== [...ps].sort().join()) continue;
+    const fila = { ...r };
+    roles.forEach((rol, i) => { fila["rol" + i] = r.jugadores[ps.indexOf(rol)]; });
+    salida.push(fila);
+  }
+  return salida.sort((x, y) => roles.map((_, i) => x["rol" + i].localeCompare(y["rol" + i], "es")).find(Boolean) || 0);
+}
 let cacheCombi = { db: null, datos: null };
 export function panelCombinaciones(foco, rerender) {
   if (MODO !== "nativo") return h("div", null, h("h2", { text: "Combinaciones" }), vacioMsg("Las combinaciones se calculan en la app del Mac."));
@@ -207,14 +232,21 @@ export function panelCombinaciones(foco, rerender) {
   const cols = foco ? COLS_COMBI.filter((c) => c.key !== "equipo") : COLS_COMBI;
   const normC = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(), qc = normC(J.combiQ.trim());
   const filas = todas.filter((a) => a.jugadores.length === J.combiK && (!foco || a.equipo === foco)).map(conCombi).filter((r) => r.seg >= J.combiMin * 60).filter((r) => !qc || r.jugadores.some((n) => normC(n).includes(qc)));
+  const porPos = (J.combiK === 2 || J.combiK === 3) && J.combiPos, ordenPos = (J.ordenPos[J.combiK] ||= J.combiK === 2 ? { col: "c_net", dir: -1 } : { col: "rol0", dir: 1 });
+  const resto = cols.filter((c) => c.key !== "c_jug");
+  const seccionesPos = porPos ? TIPOS_POS[J.combiK].map(([t, roles]) => ({ t, roles, filas: combinacionesPorPosicion(filas, roles) })) : null;
+  const colsPos = (roles) => [...roles.map((rol, i) => T("rol" + i, POSICIONES[rol], { render: (r) => apellidoCorto(r["rol" + i]), val: (r) => r["rol" + i] })), ...resto];
   const sel = (valor, opciones, cambia) => h("select", { onchange: (e) => cambia(e.target.value) }, opciones.map(([v, t]) => h("option", { value: v, selected: String(v) === String(valor) ? "" : null, text: t })));
-  return h("div", null, h("h2", null, "Combinaciones", h("span", { class: "sub", text: "quién juega junto y cómo le va al equipo (jugada a jugada)" }), h("span", { style: { flex: 1 } }),
+  return h("div", null, h("h2", { style: { flexWrap: "wrap" } }, "Combinaciones", h("span", { class: "sub", text: "quién juega junto y cómo le va al equipo (jugada a jugada)" }), h("span", { style: { flex: 1 } }),
     buscador(rerender, normC, "combiQ"),
     sel(J.combiK, [[2, "Parejas"], [3, "Tríos"], [4, "Cuartetos"], [5, "Quintetos"]], (v) => { J.combiK = +v; rerender(); }),
     sel(J.combiMin, [[2, "Desde 2 min"], [5, "Desde 5 min"], [10, "Desde 10 min"], [20, "Desde 20 min"]], (v) => { J.combiMin = +v; rerender(); }),
-    botonCSV({ cols, filas, orden: J.ordenCombi, nombre: nombreArchivo("combinaciones", foco, S.data.temporada) })),
-    tabla({ cols, filas, orden: J.ordenCombi, onOrden: (o) => { J.ordenCombi = o; rerender(); }, vacioTxt: "Ninguna combinación llega al tiempo mínimo" }),
-    h("p", { class: "nota-kpi", text: "Cálculo exacto desde las sustituciones y jugadas de la FEB (los segundos de cada jugador coinciden con su acta). Solo cuentan los partidos con jugada a jugada guardado. Las posesiones son propias en OER y del rival en DER. Verde: Net mayor de +10; rojo: menor de −10. Con pocos minutos juntos el Net es muy inestable." }));
+    J.combiK === 2 || J.combiK === 3 ? sel(J.combiPos ? 1 : 0, [[0, "Todas"], [1, "Por posiciones"]], (v) => { J.combiPos = v === "1"; rerender(); }) : null,
+    botonCSV({ cols: porPos ? [T("tipo", "Tipo"), ...Array.from({ length: J.combiK }, (_, i) => T("rol" + i, "Jugador " + (i + 1), { val: (r) => r["rol" + i] })), ...resto] : cols, filas: porPos ? seccionesPos.flatMap(({ t, filas: fs }) => fs.map((r) => ({ ...r, tipo: t }))) : filas, orden: porPos ? ordenPos : J.ordenCombi, nombre: nombreArchivo("combinaciones", foco, S.data.temporada) })),
+    ...(porPos
+      ? seccionesPos.flatMap(({ t, roles, filas: fs }) => [h("h3", { text: t }), tabla({ cols: colsPos(roles), filas: fs, orden: ordenPos, onOrden: (o) => { J.ordenPos[J.combiK] = o; rerender(); }, vacioTxt: "Sin combinaciones de este tipo: hay que poner las posiciones en la ficha de los jugadores" })])
+      : [tabla({ cols, filas, orden: J.ordenCombi, onOrden: (o) => { J.ordenCombi = o; rerender(); }, vacioTxt: "Ninguna combinación llega al tiempo mínimo" })]),
+    h("p", { class: "nota-kpi", text: `Cálculo exacto desde las sustituciones y jugadas de la FEB (los segundos de cada jugador coinciden con su acta). Solo cuentan los partidos con jugada a jugada guardado. Las posesiones son propias en OER y del rival en DER. Verde: Net mayor de +10; rojo: menor de −10. Con pocos minutos juntos el Net es muy inestable.${porPos ? " «Por posiciones» usa la posición principal de la ficha de cada jugador: quien no la tenga puesta no aparece." : ""}` }));
 }
 
 function panelPerfil(f, foco, rerender, norm) {
